@@ -1,0 +1,187 @@
+import Foundation
+
+enum DashError: LocalizedError {
+    case unauthorized
+    case http(Int)
+    case server(String)
+    case badResponse
+
+    var errorDescription: String? {
+        switch self {
+        case .unauthorized: return "Нужен вход в дашборд"
+        case .http(let code): return "Сервер ответил HTTP \(code)"
+        case .server(let message): return message
+        case .badResponse: return "Сервер ответил не так"
+        }
+    }
+}
+
+/// Клиент дашборда: вход через /core/mobile.php, данные — /core/api.php.
+final class DashAPI {
+    static let base = URL(string: "https://dash.cherfam.ru")!
+
+    private let session: URLSession
+    private let decoder: JSONDecoder
+
+    init() {
+        let cfg = URLSessionConfiguration.default
+        cfg.httpCookieStorage = HTTPCookieStorage.shared
+        cfg.httpCookieAcceptPolicy = .always
+        cfg.httpShouldSetCookies = true
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.timeoutIntervalForRequest = 30
+        session = URLSession(configuration: cfg)
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        decoder = d
+    }
+
+    // MARK: - Вход
+
+    private func url(_ path: String, _ query: [URLQueryItem] = []) -> URL? {
+        var components = URLComponents(url: DashAPI.base.appendingPathComponent(path), resolvingAgainstBaseURL: false)
+        components?.queryItems = query.isEmpty ? nil : query
+        return components?.url
+    }
+
+    func login(login: String, password: String) async throws -> DashUser {
+        guard let loginURL = url("/core/mobile.php", [URLQueryItem(name: "action", value: "login")]) else {
+            throw DashError.badResponse
+        }
+        var request = URLRequest(url: loginURL)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["login": login, "password": password])
+        let (data, response) = try await session.data(for: request)
+        if let http = response as? HTTPURLResponse, http.statusCode == 401 {
+            throw DashError.server("Неверный логин или пароль")
+        }
+        let result = try decoder.decode(MobileUserResponse.self, from: data)
+        guard result.ok == true, let user = result.user else {
+            throw DashError.server(message(for: result.error))
+        }
+        return user
+    }
+
+    func me() async -> DashUser? {
+        guard let meURL = url("/core/mobile.php", [URLQueryItem(name: "action", value: "me")]) else { return nil }
+        guard let (data, response) = try? await session.data(from: meURL) else { return nil }
+        if let http = response as? HTTPURLResponse, http.statusCode == 401 { return nil }
+        return (try? decoder.decode(MobileUserResponse.self, from: data))?.user
+    }
+
+    func logout() async {
+        guard let logoutURL = url("/core/mobile.php", [URLQueryItem(name: "action", value: "logout")]) else { return }
+        var request = URLRequest(url: logoutURL)
+        request.httpMethod = "POST"
+        _ = try? await session.data(for: request)
+        if let cookies = HTTPCookieStorage.shared.cookies {
+            for cookie in cookies where cookie.domain.contains("cherfam.ru") {
+                HTTPCookieStorage.shared.deleteCookie(cookie)
+            }
+        }
+    }
+
+    // MARK: - API
+
+    func get<T: Decodable>(_ action: String, _ params: [String: String] = [:]) async throws -> T {
+        var components = URLComponents(url: DashAPI.base.appendingPathComponent("/core/api.php"), resolvingAgainstBaseURL: false)
+        var items = [URLQueryItem(name: "action", value: action)]
+        for (key, value) in params { items.append(URLQueryItem(name: key, value: value)) }
+        components?.queryItems = items
+        guard let url = components?.url else { throw DashError.badResponse }
+        var request = URLRequest(url: url)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await session.data(for: request)
+        return try decode(data: data, response: response)
+    }
+
+    func post<T: Decodable>(_ action: String, _ body: [String: Any] = [:]) async throws -> T {
+        guard let apiURL = url("/core/api.php", [URLQueryItem(name: "action", value: action)]) else {
+            throw DashError.badResponse
+        }
+        var request = URLRequest(url: apiURL)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await session.data(for: request)
+        return try decode(data: data, response: response)
+    }
+
+    private func decode<T: Decodable>(data: Data, response: URLResponse) throws -> T {
+        if let http = response as? HTTPURLResponse {
+            if http.statusCode == 401 || http.statusCode == 403 { throw DashError.unauthorized }
+            if http.statusCode >= 400 { throw DashError.http(http.statusCode) }
+        }
+        if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let error = object["error"] as? String {
+            throw DashError.server(message(for: error))
+        }
+        guard let value = try? decoder.decode(T.self, from: data) else { throw DashError.badResponse }
+        return value
+    }
+
+    // MARK: - Главная
+
+    func widgets() async throws -> Widgets {
+        let response: WidgetsResponse = try await get("widgets.get")
+        return response.widgets ?? Widgets()
+    }
+
+    func income() async throws -> IncomeResponse {
+        try await get("income.month")
+    }
+
+    func nextShift() async throws -> ShiftResponse {
+        try await get("shift.next")
+    }
+
+    func tasks() async throws -> [TaskItem] {
+        let response: TasksResponse = try await get("tasks.list")
+        return response.items ?? []
+    }
+
+    func addTask(_ title: String) async throws {
+        struct Ack: Codable { var success: Bool? }
+        let _: Ack = try await post("tasks.add", ["title": title])
+    }
+
+    func toggleTask(_ id: Int) async throws {
+        struct Ack: Codable { var success: Bool? }
+        let _: Ack = try await post("tasks.toggle", ["id": id])
+    }
+
+    func deleteTask(_ id: Int) async throws {
+        struct Ack: Codable { var success: Bool? }
+        let _: Ack = try await post("tasks.delete", ["id": id])
+    }
+
+    func tools() async throws -> [ToolItem] {
+        let response: ToolsResponse = try await get("tools.list")
+        return response.tools ?? []
+    }
+
+    func userInfo() async throws -> DashUser? {
+        let response: UserInfoResponse = try await get("user.info")
+        return response.user
+    }
+
+    func notifications() async throws -> NotificationsResponse {
+        try await get("notifications.list")
+    }
+
+    func setTheme(_ mode: String) async throws {
+        struct Ack: Codable { var success: Bool?; var mode: String? }
+        let _: Ack = try await post("user.theme", ["mode": mode])
+    }
+
+    private func message(for code: String?) -> String {
+        switch code {
+        case "invalid_credentials", "credentials_required": return "Неверный логин или пароль"
+        case "unauthorized": return "Нужен вход в дашборд"
+        default: return "Ошибка дашборда"
+        }
+    }
+}

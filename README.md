@@ -1,0 +1,28 @@
+# Дашборд — iOS-приложение (нативное, SwiftUI)
+
+Нативный клиент дашборда `dash.cherfam.ru`: главный экран, дела, виджеты сервера/VPS/погоды,
+профиль и настройки. Вход — через `core/mobile.php` (JSON), данные — `core/api.php`.
+
+Дизайн повторяет PWA дашборда: glass-карточки, светлая и тёмная темы, нижняя навигация
+«Главная · График · Профиль».
+
+## Сборка
+
+Проект генерируется XcodeGen и собирается в GitHub Actions (macOS):
+
+```bash
+xcodegen generate
+xcodebuild -project Dash.xcodeproj -target Dash -configuration Release -sdk iphoneos \
+  SYMROOT="$PWD/build" OBJROOT="$PWD/build/obj" \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+```
+
+Готовый `.ipa` ставится через sideloop (бесплатный Apple ID, подпись 7 дней).
+
+## Статус
+
+Версия 1.0 — каркас: вход с Face ID, главный экран (доход, смена, дела, часы, виджеты),
+профиль (тема, инструменты, выход). Модули «График», «Доходы», «ИИ», «Авто», «Кредиты»,
+«Подписки», «Магазин», «Коммуналка», «Поиск», «Истории», CHDVPM — следующими этапами.
+
+Разработчик: ChDV · © ChDV
