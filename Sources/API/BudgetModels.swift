@@ -6,6 +6,13 @@ struct BudgetYear: Codable {
     var credits: [CreditItem]?
     var subs: [SubItem]?
 
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        data = try? container.decodeIfPresent([String: [String: BudgetMonth]].self, forKey: .data)
+        credits = try? container.decodeIfPresent([CreditItem].self, forKey: .credits)
+        subs = try? container.decodeIfPresent([SubItem].self, forKey: .subs)
+    }
+
     func month(_ year: Int, _ month: Int) -> BudgetMonth {
         data?[String(year)]?[String(month)] ?? BudgetMonth()
     }
@@ -23,7 +30,12 @@ struct BudgetMonth: Codable {
     }
 
     init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
+        guard let container = try? decoder.container(keyedBy: CodingKeys.self) else {
+            plan = [:]
+            days = [:]
+            extra = []
+            return
+        }
         plan = try? container.decodeIfPresent([String: PlanValue].self, forKey: .plan)
         days = try? container.decodeIfPresent([String: BudgetDay].self, forKey: .days)
         extra = try? container.decodeIfPresent([ExtraItem].self, forKey: .extra)
@@ -77,7 +89,13 @@ struct BudgetDay: Codable {
     init() {}
 
     init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
+        guard let container = try? decoder.container(keyedBy: CodingKeys.self) else {
+            worked = nil
+            urgent = nil
+            expenses = nil
+            extra = nil
+            return
+        }
         urgent = try? container.decodeIfPresent(Bool.self, forKey: .urgent)
         if let value = try? container.decodeIfPresent(Double.self, forKey: .worked) {
             worked = value

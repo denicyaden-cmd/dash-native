@@ -179,13 +179,51 @@ final class DashAPI {
 
     /// Данные «График/Доходы» за год (dohod/api.php?year=…).
     func budget(year: Int) async throws -> BudgetYear {
+        let (data, response) = try await budgetRequest(year: year)
+        return try decode(data: data, response: response)
+    }
+
+    /// Сырые данные года — чтобы менять только нужный день и не терять credits/subs.
+    func budgetRaw(year: Int) async throws -> [String: Any] {
+        let (data, response) = try await budgetRequest(year: year)
+        if let http = response as? HTTPURLResponse {
+            if http.statusCode == 401 || http.statusCode == 403 { throw DashError.unauthorized }
+            if http.statusCode >= 400 { throw DashError.http(http.statusCode) }
+        }
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw DashError.badResponse
+        }
+        return object
+    }
+
+    private func budgetRequest(year: Int) async throws -> (Data, URLResponse) {
         var components = URLComponents(url: DashAPI.base.appendingPathComponent("/dohod/api.php"), resolvingAgainstBaseURL: false)
         components?.queryItems = [URLQueryItem(name: "year", value: "\(year)")]
         guard let url = components?.url else { throw DashError.badResponse }
         var request = URLRequest(url: url)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        return try await session.data(for: request)
+    }
+
+    /// Сохранить год бюджета (как это делает веб-модуль «График»).
+    func saveBudget(year: Int, payload: [String: Any]) async throws {
+        guard let url = URL(string: "/dohod/api.php", relativeTo: DashAPI.base) else { throw DashError.badResponse }
+        var body = payload
+        body["year"] = year
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await session.data(for: request)
-        return try decode(data: data, response: response)
+        if let http = response as? HTTPURLResponse {
+            if http.statusCode == 401 || http.statusCode == 403 { throw DashError.unauthorized }
+            if http.statusCode >= 400 { throw DashError.http(http.statusCode) }
+        }
+        if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let error = object["error"] as? String {
+            throw DashError.server(error)
+        }
     }
 
     private func message(for code: String?) -> String {

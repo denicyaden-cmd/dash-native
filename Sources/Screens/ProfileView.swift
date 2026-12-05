@@ -2,8 +2,6 @@ import SwiftUI
 
 struct ProfileView: View {
     @EnvironmentObject private var app: AppModel
-    @State private var tools: [ToolItem] = []
-    @State private var loading = false
 
     private let themes: [(String, String)] = [("auto", "Авто"), ("light", "Светлая"), ("dark", "Тёмная")]
 
@@ -56,44 +54,6 @@ struct ProfileView: View {
                         .padding(16)
                     }
 
-                    if !tools.isEmpty {
-                        VStack(spacing: 8) {
-                            SectionTitle(text: "Инструменты", trailing: "\(tools.count)")
-                            GlassCard(padding: 6) {
-                                VStack(spacing: 0) {
-                                    ForEach(tools) { tool in
-                                        Button {
-                                            openTool(tool)
-                                        } label: {
-                                            HStack(spacing: 10) {
-                                                Image(systemName: "square.grid.2x2")
-                                                    .font(.system(size: 15))
-                                                    .foregroundStyle(C.primary)
-                                                    .frame(width: 34, height: 34)
-                                                    .background(C.blueSoft)
-                                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                                Text(tool.name)
-                                                    .font(F.body(15))
-                                                    .foregroundStyle(C.text)
-                                                    .lineLimit(1)
-                                                Spacer()
-                                                Image(systemName: "arrow.up.right")
-                                                    .font(.system(size: 12, weight: .semibold))
-                                                    .foregroundStyle(C.dim)
-                                            }
-                                            .padding(.horizontal, 10)
-                                            .frame(height: 50)
-                                        }
-                                        .buttonStyle(.plain)
-                                        .overlay(alignment: .bottom) {
-                                            Rectangle().fill(C.border.opacity(0.5)).frame(height: 0.5).padding(.leading, 54)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     Button {
                         Task { await app.logout() }
                     } label: {
@@ -121,7 +81,6 @@ struct ProfileView: View {
                 .padding(.bottom, 110)
             }
         }
-        .task { await loadTools() }
     }
 
     private var header: some View {
@@ -146,16 +105,5 @@ struct ProfileView: View {
         return "\(version) (\(build))"
     }
 
-    private func loadTools() async {
-        guard !loading else { return }
-        loading = true
-        tools = (try? await app.api.tools()) ?? []
-        loading = false
-    }
 
-    private func openTool(_ tool: ToolItem) {
-        let path = tool.path.hasPrefix("/") ? tool.path : "/" + tool.path
-        guard let url = URL(string: path, relativeTo: DashAPI.base) else { return }
-        UIApplication.shared.open(url)
-    }
 }

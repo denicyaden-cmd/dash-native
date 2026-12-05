@@ -60,8 +60,8 @@ struct ScheduleView: View {
             get: { selectedDay.map { DayRef(id: $0) } },
             set: { if $0 == nil { selectedDay = nil } }
         )) { ref in
-            DayDetailView(day: ref.id, month: currentMonth, year: year, monthIndex: month, hourRate: hourRate)
-                .presentationDetents([.medium])
+            DayDetailView(day: ref.id, month: currentMonth, year: year, monthIndex: month, hourRate: hourRate, onSaved: { Task { await load() } })
+                .presentationDetents([.large])
         }
     }
 
@@ -264,21 +264,45 @@ private struct DayRef: Identifiable {
     let id: Int
 }
 
+/// Редактор дня: план смены, отработанные часы, «У».
 struct DayDetailView: View {
     let day: Int
     let month: BudgetMonth
     let year: Int
     let monthIndex: Int
     let hourRate: Double
+    var onSaved: () -> Void
+
+    @EnvironmentObject private var app: AppModel
     @Environment(\.dismiss) private var dismiss
 
-    private var plan: PlanValue? { month.plan?[String(day)] }
-    private var budgetDay: BudgetDay? { month.days?[String(day)] }
-    private var expenses: Double {
-        (budgetDay?.expenses ?? []).reduce(0) { $0 + ($1.amount ?? 0) }
+    @State private var planText = ""
+    @State private var workedText = ""
+    @State private var urgent = false
+    @State private var saving = false
+    @State private var error: String?
+
+    init(day: Int, month: BudgetMonth, year: Int, monthIndex: Int, hourRate: Double, onSaved: @escaping () -> Void) {
+        self.day = day
+        self.month = month
+        self.year = year
+        self.monthIndex = monthIndex
+        self.hourRate = hourRate
+        self.onSaved = onSaved
+
+        let plan = month.plan?[String(day)]
+        let dayData = month.days?[String(day)]
+        _planText = State(initialValue: plan?.hours.map(Self.hoursText) ?? "")
+        _workedText = State(initialValue: (dayData?.worked ?? 0) > 0 ? Self.hoursText(dayData?.worked ?? 0) : "")
+        _urgent = State(initialValue: dayData?.urgent == true || plan == .urgent)
     }
+
+    private var expenses: Double {
+        (month.days?[String(day)]?.expenses ?? []).reduce(0) { $0 + ($1.amount ?? 0) }
+    }
+
     private var extra: Double {
-        (budgetDay?.extra ?? []).reduce(0) { $0 + ($1.amount ?? 0) }
+        (month.days?[String(day)]?.extra ?? []).reduce(0) { $0 + ($1.amount ?? 0) }
     }
 
     var body: some View {
@@ -288,13 +312,39 @@ struct DayDetailView: View {
                 ScrollView {
                     VStack(spacing: 12) {
                         GlassCard {
-                            VStack(alignment: .leading, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 12) {
                                 Text("\(day) \(Format.monthName(monthIndex)) \(String(year))")
                                     .font(F.body(18, .semibold))
                                     .foregroundStyle(C.text)
-                                row("По плану", planText)
-                                row("Отработано", (budgetDay?.worked ?? 0) > 0 ? "\(fmt(budgetDay?.worked ?? 0)) ч" : "—")
-                                row("Статус", statusText)
+
+                                Toggle(isOn: $urgent) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Уважительная причина («У»)")
+                                            .font(F.body(15))
+                                            .foregroundStyle(C.text)
+                                        Text("Смена не засчитывается, часы не считаются")
+                                            .font(F.body(11))
+                                            .foregroundStyle(C.muted)
+                                    }
+                                }
+                                .tint(C.warning)
+                            }
+                        }
+
+                        GlassCard {
+                            VStack(alignment: .leading, spacing: 12) {
+                                field("План, часов (пусто — выходной)", text: $planText)
+                                field("Отработано, часов", text: $workedText)
+
+                                HStack {
+                                    Text("Доход за день")
+                                        .font(F.body(14))
+                                        .foregroundStyle(C.muted)
+                                    Spacer()
+                                    Text(Format.money(estimatedIncome))
+                                        .font(F.body(15, .semibold))
+                                        .foregroundStyle(C.success)
+                                }
                             }
                         }
 
@@ -306,11 +356,24 @@ struct DayDetailView: View {
                                 }
                             }
                         }
+
+                        if let error {
+                            Text(error)
+                                .font(F.body(13))
+                                .foregroundStyle(C.danger)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 4)
+                        }
+
+                        PrimaryButton(title: saving ? "Сохраняю…" : "Сохранить", busy: saving) {
+                            save()
+                        }
+                        .disabled(saving)
                     }
                     .padding(16)
                 }
             }
-            .navigationTitle("День")
+            .navigationTitle("Смена")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -320,17 +383,20 @@ struct DayDetailView: View {
         }
     }
 
-    private var planText: String {
-        guard let plan else { return "выходной" }
-        if case .urgent = plan { return "У" }
-        return "\(fmt(plan.hours ?? 0)) ч"
+    private var estimatedIncome: Double {
+        let hours = Double(workedText.replacingOccurrences(of: ",", with: ".")) ?? 0
+        return urgent ? 0 : hours * hourRate + extra
     }
 
-    private var statusText: String {
-        if budgetDay?.urgent == true { return "Уважительная причина" }
-        if (budgetDay?.worked ?? 0) > 0 { return "Отработана" }
-        if plan != nil { return "Запланирована" }
-        return "Выходной"
+    private func field(_ placeholder: String, text: Binding<String>) -> some View {
+        TextField("", text: text, prompt: Text(placeholder).foregroundColor(C.dim))
+            .font(F.body(16))
+            .foregroundStyle(C.text)
+            .keyboardType(.decimalPad)
+            .padding(.horizontal, 14)
+            .frame(height: 48)
+            .background(C.input)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private func row(_ title: String, _ value: String) -> some View {
@@ -345,7 +411,64 @@ struct DayDetailView: View {
         }
     }
 
-    private func fmt(_ value: Double) -> String {
+    private func save() {
+        error = nil
+        let planValue = parse(planText)
+        let workedValue = parse(workedText)
+        saving = true
+        Task {
+            do {
+                var raw = try await app.api.budgetRaw(year: year)
+                var data = raw["data"] as? [String: Any] ?? [:]
+                var months = data[String(year)] as? [String: Any] ?? [:]
+                var monthObj = months[String(monthIndex)] as? [String: Any] ?? [:]
+                var plan = monthObj["plan"] as? [String: Any] ?? [:]
+                var days = monthObj["days"] as? [String: Any] ?? [:]
+                let key = String(day)
+
+                if urgent {
+                    plan[key] = "У"
+                } else if let planValue, planValue > 0 {
+                    plan[key] = planValue
+                } else {
+                    plan.removeValue(forKey: key)
+                }
+
+                var dayObj = days[key] as? [String: Any] ?? [:]
+                dayObj["urgent"] = urgent
+                if urgent {
+                    dayObj["worked"] = 0
+                } else if let workedValue, workedValue > 0 {
+                    dayObj["worked"] = workedValue
+                } else {
+                    dayObj["worked"] = ""
+                }
+                if dayObj["expenses"] == nil { dayObj["expenses"] = [] }
+                if dayObj["extra"] == nil { dayObj["extra"] = [] }
+                days[key] = dayObj
+
+                monthObj["plan"] = plan
+                monthObj["days"] = days
+                months[String(monthIndex)] = monthObj
+                data[String(year)] = months
+                raw["data"] = data
+
+                try await app.api.saveBudget(year: year, payload: raw)
+                app.showToast("Смена сохранена")
+                onSaved()
+                dismiss()
+            } catch {
+                self.error = error.localizedDescription
+            }
+            saving = false
+        }
+    }
+
+    private func parse(_ text: String) -> Double? {
+        Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "."))
+    }
+
+    private static func hoursText(_ value: Double) -> String {
         value == value.rounded() ? String(Int(value)) : String(format: "%.1f", value).replacingOccurrences(of: ".", with: ",")
     }
 }

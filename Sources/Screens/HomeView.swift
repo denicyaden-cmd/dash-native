@@ -8,6 +8,7 @@ struct HomeView: View {
     @State private var shift: ShiftResponse?
     @State private var tasks: [TaskItem] = []
     @State private var widgets: Widgets?
+    @State private var tools: [ToolItem] = []
     @State private var unread = 0
     @State private var loading = false
     @State private var newTask = ""
@@ -31,6 +32,7 @@ struct HomeView: View {
                     hero
                     tiles
                     widgetsSection
+                    toolsSection
                     tasksSection
                 }
                 .padding(.horizontal, 16)
@@ -325,6 +327,54 @@ struct HomeView: View {
         }
     }
 
+    // MARK: - Инструменты
+
+    @ViewBuilder private var toolsSection: some View {
+        if !tools.isEmpty {
+            VStack(spacing: 8) {
+                SectionTitle(text: "Инструменты", trailing: "\(tools.count)")
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                    ForEach(tools) { tool in
+                        Button {
+                            openTool(tool)
+                        } label: {
+                            VStack(spacing: 6) {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 13, style: .continuous).fill(C.blueSoft)
+                                    Image(systemName: "square.grid.2x2.fill")
+                                        .font(.system(size: 17, weight: .semibold))
+                                        .foregroundStyle(C.primary)
+                                }
+                                .frame(width: 44, height: 44)
+                                Text(tool.name)
+                                    .font(F.body(11))
+                                    .foregroundStyle(C.text)
+                                    .multilineTextAlignment(.center)
+                                    .lineLimit(2)
+                                    .frame(height: 30, alignment: .top)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(C.card)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .stroke(C.border, lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private func openTool(_ tool: ToolItem) {
+        let path = tool.path.hasPrefix("/") ? tool.path : "/" + tool.path
+        guard let url = URL(string: path, relativeTo: DashAPI.base) else { return }
+        UIApplication.shared.open(url)
+    }
+
     // MARK: - Дела
 
     private var tasksSection: some View {
@@ -413,11 +463,13 @@ struct HomeView: View {
             async let tasksTask = app.api.tasks()
             async let widgetsTask = app.api.widgets()
             async let notifTask = app.api.notifications()
+            async let toolsTask = app.api.tools()
 
             income = try? await incomeTask
             shift = try? await shiftTask
             tasks = (try? await tasksTask) ?? []
             widgets = try? await widgetsTask
+            tools = (try? await toolsTask) ?? []
             if let notif = try? await notifTask {
                 unread = notif.unread ?? 0
             }
