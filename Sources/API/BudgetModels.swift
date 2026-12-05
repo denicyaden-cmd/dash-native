@@ -38,6 +38,27 @@ struct MonthMap: Decodable {
     }
 }
 
+/// План/дни приходят либо объектом {"1":…}, либо массивом [null, 12, …] (индекс = день) —
+/// API исторически отдаёт оба вида, поэтому поддерживаем оба.
+struct DayMap<V: Decodable>: Decodable {
+    var items: [String: V] = [:]
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let dict = try? container.decode([String: V].self) {
+            items = dict
+            return
+        }
+        if let array = try? container.decode([V?].self) {
+            for (index, value) in array.enumerated() {
+                if let value {
+                    items[String(index)] = value
+                }
+            }
+        }
+    }
+}
+
 struct BudgetMonth: Codable {
     private enum CodingKeys: String, CodingKey { case plan, days, extra }
 
@@ -58,8 +79,8 @@ struct BudgetMonth: Codable {
             extra = []
             return
         }
-        plan = try? container.decodeIfPresent([String: PlanValue].self, forKey: .plan)
-        days = try? container.decodeIfPresent([String: BudgetDay].self, forKey: .days)
+        plan = (try? container.decodeIfPresent(DayMap<PlanValue>.self, forKey: .plan))?.items
+        days = (try? container.decodeIfPresent(DayMap<BudgetDay>.self, forKey: .days))?.items
         extra = try? container.decodeIfPresent([ExtraItem].self, forKey: .extra)
     }
 }
