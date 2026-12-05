@@ -1,7 +1,7 @@
 import Foundation
 
 /// Год бюджета: data[год][месяц] = план смен, отработанные дни, доп. доходы.
-struct BudgetYear: Codable {
+struct BudgetYear: Decodable {
     var data: [String: MonthMap]?
     var credits: [CreditItem]?
     var subs: [SubItem]?
