@@ -365,12 +365,24 @@ struct HomeView: View {
 
     // MARK: - Инструменты
 
+    /// МИС, менеджер паролей и ИИ-ассистент в приложении не нужны (решение владельца 05.12.2026).
+    private var visibleTools: [ToolItem] {
+        tools.filter { tool in
+            let name = tool.name.lowercased()
+            let path = tool.path.lowercased()
+            if name.contains("мис") || path.contains("/mis/") { return false }
+            if name.contains("парол") || name.contains("chdvpm") || path.contains("chdvpm") { return false }
+            if name.contains("ai агент") || name.contains("ии-ассистент") || name.contains("ии ассистент") || path.contains("ai.cherfam.ru") { return false }
+            return true
+        }
+    }
+
     @ViewBuilder private var toolsSection: some View {
-        if !tools.isEmpty {
+        if !visibleTools.isEmpty {
             VStack(spacing: 8) {
-                SectionTitle(text: "Инструменты", trailing: "\(tools.count)")
+                SectionTitle(text: "Инструменты", trailing: "\(visibleTools.count)")
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
-                    ForEach(tools) { tool in
+                    ForEach(visibleTools) { tool in
                         Button {
                             openTool(tool)
                         } label: {
