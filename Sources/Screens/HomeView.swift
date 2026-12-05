@@ -13,6 +13,7 @@ struct HomeView: View {
     @State private var newTask = ""
     @State private var showNotifications = false
     @State private var notifications: [NotificationItem] = []
+    @State private var showIncome = false
 
     private var activeTasks: [TaskItem] { tasks.filter { !$0.isDone } }
     private var dayOfMonth: Int { Calendar.current.component(.day, from: Date()) }
@@ -40,6 +41,10 @@ struct HomeView: View {
         .task { await load() }
         .sheet(isPresented: $showNotifications) {
             NotificationsView(items: $notifications)
+        }
+        .sheet(isPresented: $showIncome) {
+            IncomeView()
+                .environmentObject(app)
         }
     }
 
@@ -148,7 +153,7 @@ struct HomeView: View {
                         .foregroundStyle(.white.opacity(0.9))
                     Spacer()
                     Button {
-                        app.showToast("Модуль «Доходы» — в следующем обновлении")
+                        showIncome = true
                     } label: {
                         HStack(spacing: 4) {
                             Text("Открыть")

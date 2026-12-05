@@ -1,0 +1,138 @@
+import Foundation
+
+/// Год бюджета: data[год][месяц] = план смен, отработанные дни, доп. доходы.
+struct BudgetYear: Codable {
+    var data: [String: [String: BudgetMonth]]?
+    var credits: [CreditItem]?
+    var subs: [SubItem]?
+
+    func month(_ year: Int, _ month: Int) -> BudgetMonth {
+        data?[String(year)]?[String(month)] ?? BudgetMonth()
+    }
+}
+
+struct BudgetMonth: Codable {
+    var plan: [String: PlanValue]?
+    var days: [String: BudgetDay]?
+    var extra: [ExtraItem]?
+
+    init() {
+        plan = [:]
+        days = [:]
+        extra = []
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        plan = try? container.decodeIfPresent([String: PlanValue].self, forKey: .plan)
+        days = try? container.decodeIfPresent([String: BudgetDay].self, forKey: .days)
+        extra = try? container.decodeIfPresent([ExtraItem].self, forKey: .extra)
+    }
+}
+
+/// План дня: часы числом или «У» (учебный/уважительный).
+enum PlanValue: Codable, Hashable {
+    case hours(Double)
+    case urgent
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let value = try? container.decode(Double.self) {
+            self = .hours(value)
+            return
+        }
+        if let text = try? container.decode(String.self) {
+            if text == "У" || text.lowercased() == "у" {
+                self = .urgent
+                return
+            }
+            if let value = Double(text.replacingOccurrences(of: ",", with: ".")) {
+                self = .hours(value)
+                return
+            }
+        }
+        self = .urgent
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .hours(let value): try container.encode(value)
+        case .urgent: try container.encode("У")
+        }
+    }
+
+    var hours: Double? {
+        if case .hours(let value) = self { return value }
+        return nil
+    }
+}
+
+struct BudgetDay: Codable {
+    var worked: Double?
+    var urgent: Bool?
+    var expenses: [ExpenseItem]?
+    var extra: [ExtraItem]?
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        urgent = try? container.decodeIfPresent(Bool.self, forKey: .urgent)
+        if let value = try? container.decodeIfPresent(Double.self, forKey: .worked) {
+            worked = value
+        } else if let text = try? container.decodeIfPresent(String.self, forKey: .worked) {
+            worked = Double(text.replacingOccurrences(of: ",", with: "."))
+        } else {
+            worked = nil
+        }
+        expenses = try? container.decodeIfPresent([ExpenseItem].self, forKey: .expenses)
+        extra = try? container.decodeIfPresent([ExtraItem].self, forKey: .extra)
+    }
+}
+
+struct ExpenseItem: Codable, Hashable {
+    var cat: String?
+    var amount: Double?
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        cat = try? container.decodeIfPresent(String.self, forKey: .cat)
+        if let value = try? container.decodeIfPresent(Double.self, forKey: .amount) {
+            amount = value
+        } else if let text = try? container.decodeIfPresent(String.self, forKey: .amount) {
+            amount = Double(text.replacingOccurrences(of: ",", with: "."))
+        }
+    }
+}
+
+struct ExtraItem: Codable, Hashable {
+    var src: String?
+    var amount: Double?
+    var note: String?
+    var date: String?
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        src = try? container.decodeIfPresent(String.self, forKey: .src)
+        note = try? container.decodeIfPresent(String.self, forKey: .note)
+        date = try? container.decodeIfPresent(String.self, forKey: .date)
+        if let value = try? container.decodeIfPresent(Double.self, forKey: .amount) {
+            amount = value
+        } else if let text = try? container.decodeIfPresent(String.self, forKey: .amount) {
+            amount = Double(text.replacingOccurrences(of: ",", with: "."))
+        }
+    }
+}
+
+struct CreditItem: Codable, Hashable {
+    var name: String?
+    var amount: Double?
+    var day: Int?
+}
+
+struct SubItem: Codable, Hashable {
+    var name: String?
+    var amount: Double?
+    var day: Int?
+}

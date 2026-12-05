@@ -177,6 +177,17 @@ final class DashAPI {
         let _: Ack = try await post("user.theme", ["mode": mode])
     }
 
+    /// Данные «График/Доходы» за год (dohod/api.php?year=…).
+    func budget(year: Int) async throws -> BudgetYear {
+        var components = URLComponents(url: DashAPI.base.appendingPathComponent("/dohod/api.php"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "year", value: "\(year)")]
+        guard let url = components?.url else { throw DashError.badResponse }
+        var request = URLRequest(url: url)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await session.data(for: request)
+        return try decode(data: data, response: response)
+    }
+
     private func message(for code: String?) -> String {
         switch code {
         case "invalid_credentials", "credentials_required": return "Неверный логин или пароль"
