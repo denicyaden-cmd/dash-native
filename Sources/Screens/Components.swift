@@ -270,5 +270,6 @@ func brandSlug(_ text: String?) -> String? {
     if s.contains("альфа") { return "alfa" }
     if s.contains("втб") { return "vtb" }
     if s.contains("рнкб") { return "rncb" }
+    if s.contains("тинькофф") || s.contains("tinkoff") || s.contains("т-банк") || s.contains("тбанк") { return "tinkoff" }
     return nil
 }

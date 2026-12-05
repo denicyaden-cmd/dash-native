@@ -402,6 +402,7 @@ struct CreditsView: View {
         if s.contains("vtb") || s.contains("втб") { return "vtb" }
         if s.contains("рнкб") || s.contains("rncb") || s.contains("rnkb") { return "rncb" }
         if s.contains("сбер") || s.contains("sber") { return "sber" }
+        if s.contains("тинькофф") || s.contains("tinkoff") || s.contains("т-банк") || s.contains("тбанк") { return "tinkoff" }
         return nil
     }
 
