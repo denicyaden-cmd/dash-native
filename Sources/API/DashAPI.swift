@@ -227,6 +227,17 @@ final class DashAPI {
         }
     }
 
+    // MARK: - Кредиты (модуль /kredity)
+
+    func creditList() async throws -> CreditsState {
+        try await moduleGet("/kredity/api.php", [URLQueryItem(name: "action", value: "list")])
+    }
+
+    @discardableResult
+    func creditSave(_ credit: [String: Any]) async throws -> CreditsState {
+        try await modulePost("/kredity/api.php", action: "save", ["credit": credit])
+    }
+
     // MARK: - Модули (заметки, буфер, покупки, машина, коммуналка, план, истории, поиск, загрузка)
 
     private func moduleURL(_ path: String, _ query: [URLQueryItem] = []) -> URL? {
