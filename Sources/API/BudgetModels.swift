@@ -2,19 +2,37 @@ import Foundation
 
 /// Год бюджета: data[год][месяц] = план смен, отработанные дни, доп. доходы.
 struct BudgetYear: Codable {
-    var data: [String: [String: BudgetMonth]]?
+    var data: [String: MonthMap]?
     var credits: [CreditItem]?
     var subs: [SubItem]?
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        data = try? container.decodeIfPresent([String: [String: BudgetMonth]].self, forKey: .data)
+        data = try? container.decodeIfPresent([String: MonthMap].self, forKey: .data)
         credits = try? container.decodeIfPresent([CreditItem].self, forKey: .credits)
         subs = try? container.decodeIfPresent([SubItem].self, forKey: .subs)
     }
 
     func month(_ year: Int, _ month: Int) -> BudgetMonth {
-        data?[String(year)]?[String(month)] ?? BudgetMonth()
+        data?[String(year)]?.months[String(month)] ?? BudgetMonth()
+    }
+}
+
+/// Месяцы приходят либо объектом {"0":…}, либо массивом [ … 12 ] — поддерживаем оба вида.
+struct MonthMap: Decodable {
+    var months: [String: BudgetMonth] = [:]
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let dict = try? container.decode([String: BudgetMonth].self) {
+            months = dict
+            return
+        }
+        if let array = try? container.decode([BudgetMonth].self) {
+            for (index, month) in array.enumerated() {
+                months[String(index)] = month
+            }
+        }
     }
 }
 
@@ -143,14 +161,52 @@ struct ExtraItem: Codable, Hashable {
     }
 }
 
-struct CreditItem: Codable, Hashable {
-    var name: String?
+struct CreditItem: Codable, Hashable, Identifiable {
+    var id: Int?
+    var bank: String?
+    var type: String?
     var amount: Double?
     var day: Int?
+    var active: Bool?
+    var note: String?
+
+    var title: String { bank?.isEmpty == false ? bank! : "Кредит" }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try? c.decodeIfPresent(Int.self, forKey: .id)
+        bank = try? c.decodeIfPresent(String.self, forKey: .bank)
+        type = try? c.decodeIfPresent(String.self, forKey: .type)
+        day = try? c.decodeIfPresent(Int.self, forKey: .day)
+        active = try? c.decodeIfPresent(Bool.self, forKey: .active)
+        note = try? c.decodeIfPresent(String.self, forKey: .note)
+        if let v = try? c.decodeIfPresent(Double.self, forKey: .amount) { amount = v }
+        else if let t = try? c.decodeIfPresent(String.self, forKey: .amount) { amount = Double(t.replacingOccurrences(of: ",", with: ".")) }
+        else { amount = nil }
+    }
 }
 
-struct SubItem: Codable, Hashable {
-    var name: String?
+struct SubItem: Codable, Hashable, Identifiable {
+    var id: Int?
+    var service: String?
+    var type: String?
     var amount: Double?
     var day: Int?
+    var active: Bool?
+    var note: String?
+
+    var title: String { service?.isEmpty == false ? service! : "Подписка" }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try? c.decodeIfPresent(Int.self, forKey: .id)
+        service = try? c.decodeIfPresent(String.self, forKey: .service)
+        type = try? c.decodeIfPresent(String.self, forKey: .type)
+        day = try? c.decodeIfPresent(Int.self, forKey: .day)
+        active = try? c.decodeIfPresent(Bool.self, forKey: .active)
+        note = try? c.decodeIfPresent(String.self, forKey: .note)
+        if let v = try? c.decodeIfPresent(Double.self, forKey: .amount) { amount = v }
+        else if let t = try? c.decodeIfPresent(String.self, forKey: .amount) { amount = Double(t.replacingOccurrences(of: ",", with: ".")) }
+        else { amount = nil }
+    }
 }

@@ -107,7 +107,7 @@ struct RootView: View {
             Group {
                 switch tab {
                 case .home:
-                    HomeView(onProfile: { tab = .profile })
+                    HomeView(onProfile: { tab = .profile }, onSchedule: { tab = .schedule })
                 case .schedule:
                     ScheduleView()
                 case .profile:

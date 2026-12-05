@@ -1,7 +1,9 @@
 import SwiftUI
+import SafariServices
 
 struct HomeView: View {
     let onProfile: () -> Void
+    var onSchedule: () -> Void = {}
 
     @EnvironmentObject private var app: AppModel
     @State private var income: IncomeResponse?
@@ -15,6 +17,8 @@ struct HomeView: View {
     @State private var showNotifications = false
     @State private var notifications: [NotificationItem] = []
     @State private var showIncome = false
+    @State private var toolLink: ToolLink?
+    @State private var nativeTool: NativeTool?
 
     private var activeTasks: [TaskItem] { tasks.filter { !$0.isDone } }
     private var dayOfMonth: Int { Calendar.current.component(.day, from: Date()) }
@@ -47,6 +51,20 @@ struct HomeView: View {
         .sheet(isPresented: $showIncome) {
             IncomeView()
                 .environmentObject(app)
+        }
+        .sheet(item: $toolLink) { link in
+            SafariView(url: link.url)
+                .ignoresSafeArea()
+        }
+        .sheet(item: $nativeTool) { tool in
+            switch tool {
+            case .subs:
+                SubsView().environmentObject(app)
+            case .credits:
+                CreditsView().environmentObject(app)
+            case .income:
+                IncomeView().environmentObject(app)
+            }
         }
     }
 
@@ -340,10 +358,10 @@ struct HomeView: View {
                         } label: {
                             VStack(spacing: 6) {
                                 ZStack {
-                                    RoundedRectangle(cornerRadius: 13, style: .continuous).fill(C.blueSoft)
-                                    Image(systemName: "square.grid.2x2.fill")
+                                    RoundedRectangle(cornerRadius: 13, style: .continuous).fill(toolSoft(tool.color))
+                                    Image(systemName: toolIcon(tool.icon))
                                         .font(.system(size: 17, weight: .semibold))
-                                        .foregroundStyle(C.primary)
+                                        .foregroundStyle(toolInk(tool.color))
                                 }
                                 .frame(width: 44, height: 44)
                                 Text(tool.name)
@@ -361,6 +379,7 @@ struct HomeView: View {
                                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                                     .stroke(C.border, lineWidth: 1)
                             )
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -370,9 +389,69 @@ struct HomeView: View {
     }
 
     private func openTool(_ tool: ToolItem) {
+        let lower = tool.path.lowercased()
+        if lower.contains("podpiski") { nativeTool = .subs; return }
+        if lower.contains("kredity") { nativeTool = .credits; return }
+        if lower.contains("dohod") { showIncome = true; return }
+        if lower.contains("grafik") { onSchedule(); return }
+
         let path = tool.path.hasPrefix("/") ? tool.path : "/" + tool.path
-        guard let url = URL(string: path, relativeTo: DashAPI.base) else { return }
-        UIApplication.shared.open(url)
+        guard let url = URL(string: path, relativeTo: DashAPI.base) else {
+            app.showToast("Не удалось открыть \(tool.name)")
+            return
+        }
+        toolLink = ToolLink(url: url)
+    }
+
+    private func toolIcon(_ name: String?) -> String {
+        switch name {
+        case "ph-currency-rub": return "rublesign.circle.fill"
+        case "ph-drop": return "drop.fill"
+        case "ph-chart-line-up": return "chart.line.uptrend.xyaxis"
+        case "ph-shopping-cart": return "cart.fill"
+        case "ph-book-open-text": return "book.fill"
+        case "ph-note-pencil": return "square.and.pencil"
+        case "ph-repeat": return "arrow.triangle.2.circlepath"
+        case "ph-bank": return "building.columns.fill"
+        case "ph-clipboard-text": return "doc.on.clipboard"
+        case "ph-upload-simple": return "square.and.arrow.up"
+        case "ph-magnifying-glass": return "magnifyingglass"
+        case "ph-user": return "person.crop.circle.fill"
+        case "ph-lock": return "lock.shield.fill"
+        case "ph-hospital": return "cross.case.fill"
+        case "ph-car": return "car.fill"
+        case "ph-lock-key": return "key.fill"
+        case "ph-heartbeat": return "heart.text.square.fill"
+        case "ph-list-checks": return "checklist"
+        default: return "square.grid.2x2.fill"
+        }
+    }
+
+    private func toolSoft(_ color: String?) -> Color {
+        switch color {
+        case "green": return C.greenSoft
+        case "cyan": return C.cyanSoft
+        case "purple": return C.violetSoft
+        case "yellow": return C.yellowSoft
+        case "red": return C.redSoft
+        case "pink": return C.pink.opacity(0.16)
+        default: return C.blueSoft
+        }
+    }
+
+    private func toolInk(_ color: String?) -> Color {
+        switch color {
+        case "green": return C.success
+        case "cyan": return C.cyan
+        case "purple": return C.violet
+        case "yellow": return C.warning
+        case "red": return C.danger
+        case "pink": return C.pink
+        case "blue": return C.primary
+        case "#a371f7": return C.violet
+        case "#f85149": return C.danger
+        default: return C.primary
+        }
     }
 
     // MARK: - Дела
@@ -597,4 +676,27 @@ struct NotificationsView: View {
         }
         .preferredColorScheme(app.colorScheme)
     }
+}
+
+
+enum NativeTool: String, Identifiable {
+    case subs, credits, income
+    var id: String { rawValue }
+}
+
+struct ToolLink: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+struct SafariView: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        let controller = SFSafariViewController(url: url)
+        controller.preferredControlTintColor = UIColor(C.primary)
+        return controller
+    }
+
+    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
 }
