@@ -232,3 +232,43 @@ struct BackgroundGlow: View {
         }
     }
 }
+
+/// Иконка бренда (банк, сервис, магазин): PNG с сервера /icons/<slug>.png.
+struct BrandIcon: View {
+    let slug: String?
+    var size: CGFloat = 40
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+                .fill(C.surface)
+            if let slug, let url = URL(string: "https://dash.cherfam.ru/icons/\(slug).png") {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFit().padding(size * 0.10)
+                    default:
+                        EmptyView()
+                    }
+                }
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// Бренд по тексту (название, заметка, ссылка): wildberries → wb, ozon → ozon, …
+func brandSlug(_ text: String?) -> String? {
+    let s = (text ?? "").lowercased()
+    if s.contains("wildberries") || s.contains("wb.ru") { return "wb" }
+    if s.contains("mvideo") || s.contains("м.видео") || s.contains("мвидео") { return "mvideo" }
+    if s.contains("ozon") || s.contains("озон") { return "ozon" }
+    if s.contains("дом.ру") || s.contains("dom.ru") { return "domru" }
+    if s.contains("яндекс") || s.contains("yandex") { return "yandex" }
+    if s.contains("вконтакте") || s.contains("vk.com") { return "vk" }
+    if s.contains("сбер") { return "sber" }
+    if s.contains("альфа") { return "alfa" }
+    if s.contains("втб") { return "vtb" }
+    if s.contains("рнкб") { return "rncb" }
+    return nil
+}

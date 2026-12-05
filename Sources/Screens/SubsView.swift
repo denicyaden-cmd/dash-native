@@ -136,14 +136,18 @@ struct SubsView: View {
 
     private func row(_ sub: SubItem) -> some View {
         HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(sub.active == false ? C.surface : C.violetSoft)
-                Text("\(sub.day ?? 0)")
-                    .font(F.body(14, .semibold))
-                    .foregroundStyle(sub.active == false ? C.dim : C.violet)
+            if let slug = brandSlug(sub.title + " " + (sub.note ?? "")) {
+                BrandIcon(slug: slug, size: 40)
+            } else {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(sub.active == false ? C.surface : C.violetSoft)
+                    Text("\(sub.day ?? 0)")
+                        .font(F.body(14, .semibold))
+                        .foregroundStyle(sub.active == false ? C.dim : C.violet)
+                }
+                .frame(width: 40, height: 40)
             }
-            .frame(width: 40, height: 40)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(sub.title)
@@ -153,6 +157,9 @@ struct SubsView: View {
                 HStack(spacing: 6) {
                     if let type = sub.type, !type.isEmpty {
                         Text(type)
+                    }
+                    if let day = sub.day, day > 0 {
+                        Text("· \(day) число")
                     }
                     if let note = sub.note, !note.isEmpty {
                         Text("· \(note)")
@@ -366,7 +373,7 @@ struct CreditsView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(C.surface)
             if let slug = Self.logoSlug(c.bank),
-               let url = URL(string: "https://dash.cherfam.ru/kredity/logos/\(slug).png") {
+               let url = URL(string: "https://dash.cherfam.ru/icons/\(slug).png") {
                 AsyncImage(url: url) { phase in
                     switch phase {
                     case .success(let image):
@@ -390,7 +397,7 @@ struct CreditsView: View {
 
     private static func logoSlug(_ bank: String?) -> String? {
         let s = (bank ?? "").lowercased()
-        if s.contains("ozon") || s.contains("озон") { return "ozon" }
+        if s.contains("ozon") || s.contains("озон") { return "ozonbank" }
         if s.contains("alfa") || s.contains("альфа") { return "alfa" }
         if s.contains("vtb") || s.contains("втб") { return "vtb" }
         if s.contains("рнкб") || s.contains("rncb") || s.contains("rnkb") { return "rncb" }

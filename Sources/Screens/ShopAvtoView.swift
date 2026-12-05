@@ -98,6 +98,10 @@ struct ShopView: View {
             }
             .buttonStyle(.plain)
 
+            if let slug = brandSlug((item.note ?? "") + " " + item.title) {
+                BrandIcon(slug: slug, size: 30)
+            }
+
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title)
                     .font(F.body(15))
