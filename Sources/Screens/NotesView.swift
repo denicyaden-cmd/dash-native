@@ -192,7 +192,7 @@ struct NoteEditView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var title = ""
-    @State private var body = ""
+    @State private var noteBody = ""
     @State private var tags = ""
     @State private var pinned = false
     @State private var saving = false
@@ -211,7 +211,7 @@ struct NoteEditView: View {
                             .background(C.card)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
-                        TextEditor(text: $body)
+                        TextEditor(text: $noteBody)
                             .font(F.body(15))
                             .foregroundStyle(C.text)
                             .scrollContentBackground(.hidden)
@@ -238,7 +238,7 @@ struct NoteEditView: View {
                         PrimaryButton(title: saving ? "Сохраняю…" : "Сохранить", busy: saving) {
                             save()
                         }
-                        .disabled(saving || (title.trimmingCharacters(in: .whitespaces).isEmpty && body.trimmingCharacters(in: .whitespaces).isEmpty))
+                        .disabled(saving || (title.trimmingCharacters(in: .whitespaces).isEmpty && noteBody.trimmingCharacters(in: .whitespaces).isEmpty))
 
                         if note != nil {
                             Button("Удалить заметку", role: .destructive) {
@@ -274,7 +274,7 @@ struct NoteEditView: View {
         }
         .onAppear {
             title = note?.title ?? ""
-            body = note?.body ?? ""
+            noteBody = note?.body ?? ""
             tags = note?.tags.joined(separator: ", ") ?? ""
             pinned = note?.pinned ?? false
         }
@@ -284,7 +284,7 @@ struct NoteEditView: View {
         saving = true
         Task {
             do {
-                try await app.api.noteSave(id: note?.id, title: title, body: body, tags: tags, pinned: pinned)
+                try await app.api.noteSave(id: note?.id, title: title, body: noteBody, tags: tags, pinned: pinned)
                 onSaved()
                 dismiss()
             } catch {
@@ -382,7 +382,7 @@ struct BufferView: View {
                     .font(F.body(14))
                     .foregroundStyle(C.text)
                     .lineLimit(5)
-                Text(Format.dateTimeText(iso(item.createdAt)))
+                Text(item.createdAt?.prefix(16).description ?? "")
                     .font(F.body(10))
                     .foregroundStyle(C.dim)
             }
@@ -421,10 +421,5 @@ struct BufferView: View {
         loading = true
         items = (try? await app.api.clips().items) ?? []
         loading = false
-    }
-
-    private func iso(_ raw: String?) -> String? {
-        guard let raw else { return nil }
-        return raw.replacingOccurrences(of: "T", with: " ").prefix(19).description
     }
 }
