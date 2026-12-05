@@ -468,7 +468,7 @@ struct DayDetailView: View {
             do {
                 var raw = try await app.api.budgetRaw(year: year)
                 var data = raw["data"] as? [String: Any] ?? [:]
-                var months = data[String(year)] as? [String: Any] ?? [:]
+                let months = budgetMonths(data[String(year)])
                 var monthObj = months[String(monthIndex)] as? [String: Any] ?? [:]
                 var plan = monthObj["plan"] as? [String: Any] ?? [:]
                 var days = monthObj["days"] as? [String: Any] ?? [:]
@@ -497,8 +497,7 @@ struct DayDetailView: View {
 
                 monthObj["plan"] = plan
                 monthObj["days"] = days
-                months[String(monthIndex)] = monthObj
-                data[String(year)] = months
+                storeBudgetMonth(monthObj, into: &data, year: year, index: monthIndex)
                 raw["data"] = data
 
                 try await app.api.saveBudget(year: year, payload: raw)
@@ -644,7 +643,7 @@ struct MonthFillView: View {
             do {
                 var raw = try await app.api.budgetRaw(year: year)
                 var data = raw["data"] as? [String: Any] ?? [:]
-                var months = data[String(year)] as? [String: Any] ?? [:]
+                let months = budgetMonths(data[String(year)])
                 var monthObj = months[String(monthIndex)] as? [String: Any] ?? [:]
                 var planDict = monthObj["plan"] as? [String: Any] ?? [:]
 
@@ -659,8 +658,7 @@ struct MonthFillView: View {
                 }
 
                 monthObj["plan"] = planDict
-                months[String(monthIndex)] = monthObj
-                data[String(year)] = months
+                storeBudgetMonth(monthObj, into: &data, year: year, index: monthIndex)
                 raw["data"] = data
 
                 try await app.api.saveBudget(year: year, payload: raw)
@@ -676,5 +674,32 @@ struct MonthFillView: View {
 
     private static func text(_ value: Double) -> String {
         value == value.rounded() ? String(Int(value)) : String(format: "%.1f", value)
+    }
+}
+
+/// Месяцы в ответе «Доходов» бывают и словарём, и массивом из 12 элементов.
+private func budgetMonths(_ value: Any?) -> [String: Any] {
+    if let dict = value as? [String: Any] { return dict }
+    if let list = value as? [Any] {
+        var out: [String: Any] = [:]
+        for (index, item) in list.enumerated() {
+            if let month = item as? [String: Any] { out[String(index)] = month }
+        }
+        return out
+    }
+    return [:]
+}
+
+/// Записать месяц обратно в той же форме, в какой пришёл год.
+private func storeBudgetMonth(_ monthObj: [String: Any], into data: inout [String: Any], year: Int, index: Int) {
+    let key = String(year)
+    if var list = data[key] as? [Any] {
+        while list.count < 12 { list.append([String: Any]()) }
+        list[index] = monthObj
+        data[key] = list
+    } else {
+        var months = data[key] as? [String: Any] ?? [:]
+        months[String(index)] = monthObj
+        data[key] = months
     }
 }
