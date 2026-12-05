@@ -14,6 +14,7 @@ struct HomeView: View {
     @State private var unread = 0
     @State private var loading = false
     @State private var newTask = ""
+    @State private var showTasks = false
     @State private var showNotifications = false
     @State private var notifications: [NotificationItem] = []
     @State private var showIncome = false
@@ -82,6 +83,51 @@ struct HomeView: View {
                 SearchView().environmentObject(app)
             case .upload:
                 UploadView().environmentObject(app)
+            case .aiUsage:
+                AIUsageView().environmentObject(app)
+            }
+        }
+        .sheet(isPresented: $showTasks) {
+            NavigationStack {
+                ZStack {
+                    BackgroundGlow()
+                    ScrollView {
+                        VStack(spacing: 10) {
+                            GlassCard(padding: 6) {
+                                VStack(spacing: 0) {
+                                    ForEach(tasks) { task in
+                                        taskRow(task)
+                                    }
+                                    HStack(spacing: 8) {
+                                        TextField("", text: $newTask, prompt: Text("Новое дело…").foregroundColor(C.dim))
+                                            .font(F.body(15))
+                                            .foregroundStyle(C.text)
+                                            .onSubmit { addTask() }
+                                        Button {
+                                            addTask()
+                                        } label: {
+                                            Image(systemName: "plus.circle.fill")
+                                                .font(.system(size: 24))
+                                                .foregroundStyle(C.primary)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .disabled(newTask.trimmingCharacters(in: .whitespaces).isEmpty)
+                                    }
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 46)
+                                }
+                            }
+                        }
+                        .padding(16)
+                    }
+                }
+                .navigationTitle("Мои дела")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Закрыть") { showTasks = false }
+                    }
+                }
             }
         }
     }
@@ -223,14 +269,17 @@ struct HomeView: View {
                 value: shift?.text ?? "—",
                 subtitle: shift?.sub
             )
-            StatTile(
-                icon: "checklist",
-                iconColor: C.violet,
-                iconSoft: C.violetSoft,
-                title: "Мои дела",
-                value: activeTasks.isEmpty ? "—" : "\(activeTasks.count)",
-                subtitle: activeTasks.first?.title
-            )
+            Button { showTasks = true } label: {
+                StatTile(
+                    icon: "checklist",
+                    iconColor: C.violet,
+                    iconSoft: C.violetSoft,
+                    title: "Мои дела",
+                    value: activeTasks.isEmpty ? "—" : "\(activeTasks.count)",
+                    subtitle: activeTasks.first?.title
+                )
+            }
+            .buttonStyle(.plain)
             StatTile(
                 icon: "clock",
                 iconColor: C.primary,
@@ -433,6 +482,7 @@ struct HomeView: View {
         if lower.contains("istorii") { nativeTool = .stories; return }
         if lower.contains("poisk") { nativeTool = .search; return }
         if lower.contains("zagruzka") { nativeTool = .upload; return }
+        if lower.contains("/ai/") || lower.contains("ai/") || tool.name.contains("ИИ") { nativeTool = .aiUsage; return }
 
         let path = tool.path.hasPrefix("/") ? tool.path : "/" + tool.path
         guard let url = URL(string: path, relativeTo: DashAPI.base) else {
@@ -719,7 +769,7 @@ struct NotificationsView: View {
 
 
 enum NativeTool: String, Identifiable {
-    case subs, credits, income, notes, buffer, shop, avto, communal, plan, stories, search, upload
+    case subs, credits, income, notes, buffer, shop, avto, communal, plan, stories, search, upload, aiUsage
     var id: String { rawValue }
 }
 

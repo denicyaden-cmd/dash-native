@@ -8,10 +8,25 @@ struct PlanView: View {
     @State private var data: PlanResponse?
     @State private var loading = false
 
+    private var todayKey: String {
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")
+        df.dateFormat = "dd.MM.yyyy"
+        return df.string(from: Date())
+    }
+
+    private var isCurrentMonth: Bool {
+        let now = Date()
+        let year = Calendar.current.component(.year, from: now)
+        return month == Calendar.current.component(.month, from: now) && (data?.year ?? year) == year
+    }
+
     private var days: [(key: String, day: PlanDay)] {
-        (data?.days ?? [:])
+        let all = (data?.days ?? [:])
             .sorted { sortKey($0.key) < sortKey($1.key) }
             .map { ($0.key, $0.value) }
+        // «План операций» — только на сегодня; другие месяцы можно листать целиком.
+        return isCurrentMonth ? all.filter { $0.key == todayKey } : all
     }
 
     var body: some View {
@@ -28,7 +43,7 @@ struct PlanView: View {
                                 .multilineTextAlignment(.center)
                         }
                         if days.isEmpty && !loading {
-                            Text("На этот месяц операций нет")
+                            Text(isCurrentMonth ? "На сегодня операций нет" : "На этот месяц операций нет")
                                 .font(F.body(15))
                                 .foregroundStyle(C.muted)
                                 .padding(.top, 30)
@@ -218,6 +233,13 @@ struct StoriesView: View {
                                     }
                                 }
                             }
+                        }
+                        if let error = data?.error, !error.isEmpty, data?.ok != true {
+                            Text("Не удалось загрузить: \(error)")
+                                .font(F.body(13))
+                                .foregroundStyle(C.warning)
+                                .multilineTextAlignment(.center)
+                                .padding(.top, 10)
                         }
                         if operations.isEmpty && !loading {
                             Text("Записей нет")

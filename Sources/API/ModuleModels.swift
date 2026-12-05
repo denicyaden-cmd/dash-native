@@ -137,6 +137,8 @@ struct PlanResponse: Codable {
 // MARK: - Истории операций
 
 struct StoryOperation: Codable, Identifiable, Hashable {
+    private enum CodingKeys: String, CodingKey { case id, date, patient, operation, surgeon, cancelled, mis, surgeonKey = "surgeon_key" }
+
     var id: String
     var date: String?
     var patient: String?
@@ -145,15 +147,39 @@ struct StoryOperation: Codable, Identifiable, Hashable {
     var surgeonKey: String?
     var cancelled: Bool?
     var mis: Bool?
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decode(String.self, forKey: .id)) ?? UUID().uuidString
+        date = try? c.decodeIfPresent(String.self, forKey: .date)
+        patient = try? c.decodeIfPresent(String.self, forKey: .patient)
+        operation = try? c.decodeIfPresent(String.self, forKey: .operation)
+        surgeon = try? c.decodeIfPresent(String.self, forKey: .surgeon)
+        surgeonKey = try? c.decodeIfPresent(String.self, forKey: .surgeonKey)
+        cancelled = try? c.decodeIfPresent(Bool.self, forKey: .cancelled)
+        mis = try? c.decodeIfPresent(Bool.self, forKey: .mis)
+    }
 }
 
 struct StoriesResponse: Codable {
+    private enum CodingKeys: String, CodingKey { case ok, month, label, surgeons, operations, error }
+
     var ok: Bool?
     var month: Int?
     var label: String?
     var surgeons: [String]?
     var operations: [StoryOperation]?
     var error: String?
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ok = try? c.decodeIfPresent(Bool.self, forKey: .ok)
+        month = try? c.decodeIfPresent(Int.self, forKey: .month)
+        label = try? c.decodeIfPresent(String.self, forKey: .label)
+        surgeons = try? c.decodeIfPresent([String].self, forKey: .surgeons)
+        operations = try? c.decodeIfPresent([StoryOperation].self, forKey: .operations)
+        error = try? c.decodeIfPresent(String.self, forKey: .error)
+    }
 }
 
 // MARK: - Поиск

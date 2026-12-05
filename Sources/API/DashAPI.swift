@@ -227,6 +227,38 @@ final class DashAPI {
         }
     }
 
+    // MARK: - Коммуналка: сырые данные и сохранение
+
+    func communalRaw(year: Int) async throws -> [String: Any] {
+        var components = URLComponents(url: DashAPI.base.appendingPathComponent("/kom/api.php"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "year", value: "\(year)")]
+        guard let url = components?.url else { throw DashError.badResponse }
+        var request = URLRequest(url: url)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await session.data(for: request)
+        if let http = response as? HTTPURLResponse {
+            if http.statusCode == 401 || http.statusCode == 403 { throw DashError.unauthorized }
+            if http.statusCode >= 400 { throw DashError.http(http.statusCode) }
+        }
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw DashError.badResponse
+        }
+        return object
+    }
+
+    @discardableResult
+    func communalSave(year: Int, payload: [String: Any]) async throws -> SimpleAck {
+        var body = payload
+        body["year"] = year
+        return try await modulePost("/kom/api.php", action: "save", body)
+    }
+
+    // MARK: - ИИ — использование
+
+    func aiUsage() async throws -> AIUsageResponse {
+        try await moduleGet("/ai/api.php")
+    }
+
     // MARK: - Кредиты (модуль /kredity)
 
     func creditList() async throws -> CreditsState {
