@@ -105,6 +105,7 @@ final class DashAPI {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("1", forHTTPHeaderField: "X-Dash")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await session.data(for: request)
         return try decode(data: data, response: response)
@@ -224,6 +225,147 @@ final class DashAPI {
            let error = object["error"] as? String {
             throw DashError.server(error)
         }
+    }
+
+    // MARK: - Модули (заметки, буфер, покупки, машина, коммуналка, план, истории, поиск, загрузка)
+
+    private func moduleURL(_ path: String, _ query: [URLQueryItem] = []) -> URL? {
+        var components = URLComponents(url: DashAPI.base.appendingPathComponent(path), resolvingAgainstBaseURL: false)
+        components?.queryItems = query.isEmpty ? nil : query
+        return components?.url
+    }
+
+    private func moduleGet<T: Decodable>(_ path: String, _ query: [URLQueryItem] = []) async throws -> T {
+        guard let url = moduleURL(path, query) else { throw DashError.badResponse }
+        var request = URLRequest(url: url)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await session.data(for: request)
+        return try decode(data: data, response: response)
+    }
+
+    private func modulePost<T: Decodable>(_ path: String, action: String, _ body: [String: Any] = [:]) async throws -> T {
+        guard let url = moduleURL(path, [URLQueryItem(name: "action", value: action)]) else {
+            throw DashError.badResponse
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("1", forHTTPHeaderField: "X-Dash")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await session.data(for: request)
+        return try decode(data: data, response: response)
+    }
+
+    func notes(q: String = "", tag: String = "") async throws -> NotesResponse {
+        var items = [URLQueryItem(name: "action", value: "list")]
+        if !q.isEmpty { items.append(URLQueryItem(name: "q", value: q)) }
+        if !tag.isEmpty { items.append(URLQueryItem(name: "tag", value: tag)) }
+        return try await moduleGet("/zametki/api.php", items)
+    }
+
+    @discardableResult
+    func noteSave(id: Int?, title: String, body: String, tags: String, pinned: Bool) async throws -> SimpleAck {
+        var payload: [String: Any] = ["title": title, "body": body, "tags": tags, "pinned": pinned]
+        if let id { payload["id"] = id }
+        return try await modulePost("/zametki/api.php", action: "save", payload)
+    }
+
+    @discardableResult
+    func noteDelete(id: Int) async throws -> SimpleAck {
+        try await modulePost("/zametki/api.php", action: "delete", ["id": id])
+    }
+
+    @discardableResult
+    func notePin(id: Int, pinned: Bool) async throws -> SimpleAck {
+        try await modulePost("/zametki/api.php", action: "pin", ["id": id, "pinned": pinned])
+    }
+
+    func clips() async throws -> ClipsResponse {
+        try await moduleGet("/bufer/api.php", [URLQueryItem(name: "action", value: "list")])
+    }
+
+    @discardableResult
+    func clipAdd(_ text: String) async throws -> SimpleAck {
+        try await modulePost("/bufer/api.php", action: "add", ["text": text])
+    }
+
+    @discardableResult
+    func clipDelete(id: Int) async throws -> SimpleAck {
+        try await modulePost("/bufer/api.php", action: "delete", ["id": id])
+    }
+
+    @discardableResult
+    func clipClear() async throws -> SimpleAck {
+        try await modulePost("/bufer/api.php", action: "clear")
+    }
+
+    func shop() async throws -> ShopResponse {
+        try await moduleGet("/shop/api.php", [URLQueryItem(name: "action", value: "state")])
+    }
+
+    func shopAction(_ action: String, _ body: [String: Any] = [:]) async throws -> ShopResponse {
+        try await modulePost("/shop/api.php", action: action, body)
+    }
+
+    func avto() async throws -> AvtoResponse {
+        try await get("avto.list")
+    }
+
+    @discardableResult
+    func avtoAdd(kind: String, cost: String, km: String, date: String, note: String) async throws -> SimpleAck {
+        try await post("avto.add", ["kind": kind, "cost": cost, "km": km, "d": date, "note": note])
+    }
+
+    @discardableResult
+    func avtoDelete(id: Int) async throws -> SimpleAck {
+        try await post("avto.del", ["id": id])
+    }
+
+    func communal(year: Int) async throws -> CommunalResponse {
+        try await moduleGet("/kom/api.php", [URLQueryItem(name: "year", value: "\(year)")])
+    }
+
+    func plan(month: Int) async throws -> PlanResponse {
+        try await moduleGet("/plan/data.php", [URLQueryItem(name: "month", value: "\(month)")])
+    }
+
+    func stories(month: Int) async throws -> StoriesResponse {
+        try await moduleGet("/istorii/data.php", [URLQueryItem(name: "month", value: "\(month)")])
+    }
+
+    func search(q: String) async throws -> SearchResponse {
+        try await moduleGet("/poisk/api.php", [URLQueryItem(name: "q", value: q)])
+    }
+
+    @discardableResult
+    func uploadChunk(id: String, index: Int, chunkSize: Int, data: Data) async throws -> SimpleAck {
+        let items = [
+            URLQueryItem(name: "action", value: "chunk"),
+            URLQueryItem(name: "id", value: id),
+            URLQueryItem(name: "index", value: "\(index)"),
+            URLQueryItem(name: "cs", value: "\(chunkSize)"),
+        ]
+        guard let url = moduleURL("/zagruzka/api.php", items) else { throw DashError.badResponse }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("1", forHTTPHeaderField: "X-Dash")
+        request.httpBody = data
+        let (respData, response) = try await session.data(for: request)
+        return try decode(data: respData, response: response)
+    }
+
+    @discardableResult
+    func uploadFinish(id: String, name: String, size: Int) async throws -> SimpleAck {
+        try await modulePost("/zagruzka/api.php", action: "finish", ["id": id, "name": name, "size": size])
+    }
+
+    func uploadRecent() async throws -> [SearchFile] {
+        struct Recent: Codable { var success: Bool?; var files: [SearchFile]? }
+        let response: Recent = try await moduleGet("/zagruzka/api.php", [URLQueryItem(name: "action", value: "recent")])
+        return response.files ?? []
     }
 
     private func message(for code: String?) -> String {

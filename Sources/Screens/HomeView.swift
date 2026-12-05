@@ -64,6 +64,24 @@ struct HomeView: View {
                 CreditsView().environmentObject(app)
             case .income:
                 IncomeView().environmentObject(app)
+            case .notes:
+                NotesView().environmentObject(app)
+            case .buffer:
+                BufferView().environmentObject(app)
+            case .shop:
+                ShopView().environmentObject(app)
+            case .avto:
+                AvtoView().environmentObject(app)
+            case .communal:
+                CommunalView().environmentObject(app)
+            case .plan:
+                PlanView().environmentObject(app)
+            case .stories:
+                StoriesView().environmentObject(app)
+            case .search:
+                SearchView().environmentObject(app)
+            case .upload:
+                UploadView().environmentObject(app)
             }
         }
     }
@@ -394,6 +412,15 @@ struct HomeView: View {
         if lower.contains("kredity") { nativeTool = .credits; return }
         if lower.contains("dohod") { showIncome = true; return }
         if lower.contains("grafik") { onSchedule(); return }
+        if lower.contains("zametki") { nativeTool = .notes; return }
+        if lower.contains("bufer") { nativeTool = .buffer; return }
+        if lower.contains("shop") { nativeTool = .shop; return }
+        if lower.contains("avto") { nativeTool = .avto; return }
+        if lower.contains("kom") { nativeTool = .communal; return }
+        if lower.contains("plan") { nativeTool = .plan; return }
+        if lower.contains("istorii") { nativeTool = .stories; return }
+        if lower.contains("poisk") { nativeTool = .search; return }
+        if lower.contains("zagruzka") { nativeTool = .upload; return }
 
         let path = tool.path.hasPrefix("/") ? tool.path : "/" + tool.path
         guard let url = URL(string: path, relativeTo: DashAPI.base) else {
@@ -680,7 +707,7 @@ struct NotificationsView: View {
 
 
 enum NativeTool: String, Identifiable {
-    case subs, credits, income
+    case subs, credits, income, notes, buffer, shop, avto, communal, plan, stories, search, upload
     var id: String { rawValue }
 }
 
