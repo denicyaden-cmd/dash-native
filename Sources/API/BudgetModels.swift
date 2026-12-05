@@ -2,6 +2,8 @@ import Foundation
 
 /// Год бюджета: data[год][месяц] = план смен, отработанные дни, доп. доходы.
 struct BudgetYear: Decodable {
+    private enum CodingKeys: String, CodingKey { case data, credits, subs }
+
     var data: [String: MonthMap]?
     var credits: [CreditItem]?
     var subs: [SubItem]?
@@ -37,6 +39,8 @@ struct MonthMap: Decodable {
 }
 
 struct BudgetMonth: Codable {
+    private enum CodingKeys: String, CodingKey { case plan, days, extra }
+
     var plan: [String: PlanValue]?
     var days: [String: BudgetDay]?
     var extra: [ExtraItem]?
@@ -99,6 +103,8 @@ enum PlanValue: Codable, Hashable {
 }
 
 struct BudgetDay: Codable {
+    private enum CodingKeys: String, CodingKey { case worked, urgent, expenses, extra }
+
     var worked: Double?
     var urgent: Bool?
     var expenses: [ExpenseItem]?
@@ -128,6 +134,8 @@ struct BudgetDay: Codable {
 }
 
 struct ExpenseItem: Codable, Hashable {
+    private enum CodingKeys: String, CodingKey { case cat, amount }
+
     var cat: String?
     var amount: Double?
 
@@ -143,6 +151,8 @@ struct ExpenseItem: Codable, Hashable {
 }
 
 struct ExtraItem: Codable, Hashable {
+    private enum CodingKeys: String, CodingKey { case src, amount, note, date }
+
     var src: String?
     var amount: Double?
     var note: String?
@@ -162,6 +172,8 @@ struct ExtraItem: Codable, Hashable {
 }
 
 struct CreditItem: Codable, Hashable, Identifiable {
+    private enum CodingKeys: String, CodingKey { case id, bank, type, amount, day, active, note }
+
     var id: Int?
     var bank: String?
     var type: String?
@@ -187,6 +199,8 @@ struct CreditItem: Codable, Hashable, Identifiable {
 }
 
 struct SubItem: Codable, Hashable, Identifiable {
+    private enum CodingKeys: String, CodingKey { case id, service, type, amount, day, active, note }
+
     var id: Int?
     var service: String?
     var type: String?
