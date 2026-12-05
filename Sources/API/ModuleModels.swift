@@ -137,7 +137,7 @@ struct PlanResponse: Codable {
 // MARK: - Истории операций
 
 struct StoryOperation: Codable, Identifiable, Hashable {
-    private enum CodingKeys: String, CodingKey { case id, date, patient, operation, surgeon, cancelled, mis, surgeonKey = "surgeon_key" }
+    private enum CodingKeys: String, CodingKey { case id, date, patient, operation, surgeon, surgeonKey, cancelled, mis }
 
     var id: String
     var date: String?

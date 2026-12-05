@@ -117,7 +117,7 @@ final class DashAPI {
             if http.statusCode >= 400 { throw DashError.http(http.statusCode) }
         }
         if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let error = object["error"] as? String {
+           let error = object["error"] as? String, !error.isEmpty {
             throw DashError.server(message(for: error))
         }
         guard let value = try? decoder.decode(T.self, from: data) else { throw DashError.badResponse }
@@ -257,6 +257,25 @@ final class DashAPI {
 
     func aiUsage() async throws -> AIUsageResponse {
         try await moduleGet("/ai/api.php")
+    }
+
+    /// Сырой ответ ИИ-использования: разбираем без Codable, чтобы не зависеть от имён полей.
+    func aiUsageRaw() async throws -> [String: Any] {
+        guard let url = moduleURL("/ai/api.php") else { throw DashError.badResponse }
+        var request = URLRequest(url: url)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await session.data(for: request)
+        if let http = response as? HTTPURLResponse {
+            if http.statusCode == 401 || http.statusCode == 403 { throw DashError.unauthorized }
+            if http.statusCode >= 400 { throw DashError.http(http.statusCode) }
+        }
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw DashError.badResponse
+        }
+        if let error = object["error"] as? String, !error.isEmpty {
+            throw DashError.server(error)
+        }
+        return object
     }
 
     // MARK: - Кредиты (модуль /kredity)

@@ -285,7 +285,9 @@ struct AvtoView: View {
             Rectangle().fill(C.border.opacity(0.5)).frame(height: 0.5).padding(.leading, 46)
         }
         .contextMenu {
-            Button("Удалить", role: .destructive) { confirmDelete = item }
+            if item.id > 0 {
+                Button("Удалить", role: .destructive) { confirmDelete = item }
+            }
         }
     }
 
@@ -301,11 +303,40 @@ struct AvtoView: View {
     private func load() async {
         guard !loading else { return }
         loading = true
-        if let response = try? await app.api.avto() {
-            items = response.items ?? []
-            total = response.total ?? 0
+        var merged: [AvtoItem] = (try? await app.api.avto())?.items ?? []
+
+        // Расходы на машину из «Доходов и расходов» (Заправка, мойка, шины…) — показываем вместе с журналом.
+        let year = Calendar.current.component(.year, from: Date())
+        if let budget = try? await app.api.budget(year: year) {
+            for (monthKey, month) in budget.data?[String(year)]?.months ?? [:] {
+                let monthNum = Int(monthKey) ?? 0
+                for (dayKey, day) in month.days ?? [:] {
+                    let dayNum = Int(dayKey) ?? 0
+                    for (index, expense) in (day.expenses ?? []).enumerated() {
+                        guard let cat = expense.cat, isCarExpense(cat),
+                              let amount = expense.amount, amount > 0 else { continue }
+                        let date = String(format: "%04d-%02d-%02d", year, monthNum + 1, dayNum)
+                        merged.append(AvtoItem(
+                            id: -(1_000_000 + monthNum * 10_000 + dayNum * 100 + index),
+                            d: date,
+                            km: nil,
+                            kind: cat,
+                            cost: amount,
+                            note: "из бюджета"
+                        ))
+                    }
+                }
+            }
         }
+
+        items = merged.sorted { ($0.d ?? "") > ($1.d ?? "") }
+        total = merged.reduce(0) { $0 + ($1.cost ?? 0) }
         loading = false
+    }
+
+    private func isCarExpense(_ category: String) -> Bool {
+        let s = category.lowercased()
+        return ["заправ", "бензин", "топлив", "мойк", "шин", "авто", "машин", "парков", "штраф"].contains { s.contains($0) }
     }
 }
 

@@ -246,7 +246,7 @@ struct BrandIcon: View {
                 AsyncImage(url: url) { phase in
                     switch phase {
                     case .success(let image):
-                        image.resizable().scaledToFit().padding(size * 0.10)
+                        image.resizable().scaledToFill()
                     default:
                         EmptyView()
                     }

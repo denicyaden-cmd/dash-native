@@ -7,6 +7,7 @@ struct ScheduleView: View {
     @State private var budget: BudgetYear?
     @State private var loading = false
     @State private var selectedDay: Int?
+    @State private var showFill = false
 
     private let hourRate: Double = 425
 
@@ -63,6 +64,16 @@ struct ScheduleView: View {
             DayDetailView(day: ref.id, month: currentMonth, year: year, monthIndex: month, hourRate: hourRate, onSaved: { Task { await load() } })
                 .presentationDetents([.large])
         }
+        .sheet(isPresented: $showFill) {
+            MonthFillView(
+                year: year,
+                monthIndex: month,
+                daysInMonth: daysInMonth,
+                plan: currentMonth.plan ?? [:],
+                onSaved: { Task { await load() } }
+            )
+            .presentationDetents([.large])
+        }
     }
 
     private var header: some View {
@@ -71,6 +82,16 @@ struct ScheduleView: View {
                 .font(F.head(24))
                 .foregroundStyle(C.text)
             Spacer()
+            Button { showFill = true } label: {
+                Label("Заполнить", systemImage: "wand.and.stars")
+                    .font(F.body(12, .medium))
+                    .foregroundStyle(C.primary)
+                    .padding(.horizontal, 10)
+                    .frame(height: 32)
+                    .background(C.card)
+                    .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
             AvatarView(user: app.user, size: 38)
         }
         .padding(.top, 8)
@@ -276,7 +297,7 @@ struct DayDetailView: View {
     @EnvironmentObject private var app: AppModel
     @Environment(\.dismiss) private var dismiss
 
-    @State private var planText = ""
+    @State private var planChoice = ""
     @State private var workedText = ""
     @State private var urgent = false
     @State private var saving = false
@@ -292,7 +313,7 @@ struct DayDetailView: View {
 
         let plan = month.plan?[String(day)]
         let dayData = month.days?[String(day)]
-        _planText = State(initialValue: plan?.hours.map(Self.hoursText) ?? "")
+        _planChoice = State(initialValue: plan?.hours.map(Self.hoursText) ?? "")
         _workedText = State(initialValue: (dayData?.worked ?? 0) > 0 ? Self.hoursText(dayData?.worked ?? 0) : "")
         _urgent = State(initialValue: dayData?.urgent == true || plan == .urgent)
     }
@@ -333,7 +354,7 @@ struct DayDetailView: View {
 
                         GlassCard {
                             VStack(alignment: .leading, spacing: 12) {
-                                field("План, часов (пусто — выходной)", text: $planText)
+                                planPicker
                                 field("Отработано, часов", text: $workedText)
 
                                 HStack {
@@ -383,6 +404,33 @@ struct DayDetailView: View {
         }
     }
 
+    private var planPicker: some View {
+        HStack {
+            Text("План смены")
+                .font(F.body(16))
+                .foregroundStyle(C.text)
+            Spacer()
+            Menu {
+                Button("Выходной") { planChoice = "" }
+                ForEach([8, 12, 24], id: \.self) { hours in
+                    Button("\(hours) ч") { planChoice = "\(hours)" }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(planChoice.isEmpty ? "Выходной" : "\(planChoice) ч")
+                        .font(F.body(16, .semibold))
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .foregroundStyle(C.primary)
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .background(C.input)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+        }
+    }
+
     private var estimatedIncome: Double {
         let hours = Double(workedText.replacingOccurrences(of: ",", with: ".")) ?? 0
         return urgent ? 0 : hours * hourRate + extra
@@ -413,7 +461,7 @@ struct DayDetailView: View {
 
     private func save() {
         error = nil
-        let planValue = parse(planText)
+        let planValue = parse(planChoice)
         let workedValue = parse(workedText)
         saving = true
         Task {
@@ -470,5 +518,163 @@ struct DayDetailView: View {
 
     private static func hoursText(_ value: Double) -> String {
         value == value.rounded() ? String(Int(value)) : String(format: "%.1f", value).replacingOccurrences(of: ".", with: ",")
+    }
+}
+
+/// «Заполнить месяц»: план смен на каждый день — выпадающий список 8/12/24.
+struct MonthFillView: View {
+    let year: Int
+    let monthIndex: Int
+    let daysInMonth: Int
+    let plan: [String: PlanValue]
+    var onSaved: () -> Void
+
+    @EnvironmentObject private var app: AppModel
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var choices: [Int: String] = [:]
+    @State private var saving = false
+    @State private var error: String?
+
+    init(year: Int, monthIndex: Int, daysInMonth: Int, plan: [String: PlanValue], onSaved: @escaping () -> Void) {
+        self.year = year
+        self.monthIndex = monthIndex
+        self.daysInMonth = daysInMonth
+        self.plan = plan
+        self.onSaved = onSaved
+        var initial: [Int: String] = [:]
+        for day in 1...max(1, daysInMonth) {
+            if let hours = plan[String(day)]?.hours {
+                initial[day] = Self.text(hours)
+            }
+        }
+        _choices = State(initialValue: initial)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                C.bg.ignoresSafeArea()
+                ScrollView {
+                    VStack(spacing: 8) {
+                        Text("Пусто — выходной. «У» в плане не меняется.")
+                            .font(F.body(12))
+                            .foregroundStyle(C.muted)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.bottom, 4)
+
+                        ForEach(1...max(1, daysInMonth), id: \.self) { day in
+                            row(day)
+                        }
+
+                        if let error {
+                            Text(error)
+                                .font(F.body(12))
+                                .foregroundStyle(C.danger)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+
+                        PrimaryButton(title: saving ? "Сохраняю…" : "Сохранить месяц", busy: saving) {
+                            save()
+                        }
+                        .disabled(saving)
+                    }
+                    .padding(16)
+                }
+            }
+            .navigationTitle("Заполнить месяц")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Закрыть") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func row(_ day: Int) -> some View {
+        HStack {
+            Text("\(day)")
+                .font(F.body(15, .medium))
+                .foregroundStyle(C.text)
+                .frame(width: 34, alignment: .leading)
+            Text(weekday(day))
+                .font(F.body(12))
+                .foregroundStyle(C.muted)
+            Spacer()
+            Menu {
+                Button("Выходной") { choices[day] = "" }
+                ForEach([8, 12, 24], id: \.self) { hours in
+                    Button("\(hours) ч") { choices[day] = "\(hours)" }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Text((choices[day] ?? "").isEmpty ? "Выходной" : "\(choices[day]!) ч")
+                        .font(F.body(14, .semibold))
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                }
+                .foregroundStyle(C.primary)
+                .padding(.horizontal, 12)
+                .frame(height: 34)
+                .background(C.input)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 48)
+        .background(C.card)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func weekday(_ day: Int) -> String {
+        var components = DateComponents()
+        components.year = year
+        components.month = monthIndex + 1
+        components.day = day
+        guard let date = Calendar.current.date(from: components) else { return "" }
+        let names = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"]
+        return names[Calendar.current.component(.weekday, from: date) - 1]
+    }
+
+    private func save() {
+        saving = true
+        error = nil
+        Task {
+            do {
+                var raw = try await app.api.budgetRaw(year: year)
+                var data = raw["data"] as? [String: Any] ?? [:]
+                var months = data[String(year)] as? [String: Any] ?? [:]
+                var monthObj = months[String(monthIndex)] as? [String: Any] ?? [:]
+                var planDict = monthObj["plan"] as? [String: Any] ?? [:]
+
+                for day in 1...max(1, daysInMonth) {
+                    let key = String(day)
+                    if (planDict[key] as? String) == "У" { continue }
+                    if let value = Double(choices[day] ?? ""), value > 0 {
+                        planDict[key] = value
+                    } else {
+                        planDict.removeValue(forKey: key)
+                    }
+                }
+
+                monthObj["plan"] = planDict
+                months[String(monthIndex)] = monthObj
+                data[String(year)] = months
+                raw["data"] = data
+
+                try await app.api.saveBudget(year: year, payload: raw)
+                app.showToast("План месяца сохранён")
+                onSaved()
+                dismiss()
+            } catch {
+                self.error = error.localizedDescription
+            }
+            saving = false
+        }
+    }
+
+    private static func text(_ value: Double) -> String {
+        value == value.rounded() ? String(Int(value)) : String(format: "%.1f", value)
     }
 }

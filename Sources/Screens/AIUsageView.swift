@@ -5,12 +5,11 @@ struct AIUsageView: View {
     @EnvironmentObject private var app: AppModel
     @Environment(\.dismiss) private var dismiss
 
-    @State private var data: AIUsageResponse?
+    @State private var total: Double = 0
+    @State private var today: Double = 0
+    @State private var providers: [[String: Any]] = []
     @State private var loading = false
-
-    private var total: Double { data?.balance?.total ?? data?.usage?.total ?? 0 }
-    private var today: Double { data?.balance?.spentToday ?? data?.usage?.today ?? 0 }
-    private var providers: [AIProvider] { data?.balance?.providers ?? data?.usage?.providers ?? [] }
+    @State private var errorText: String?
 
     var body: some View {
         NavigationStack {
@@ -19,13 +18,14 @@ struct AIUsageView: View {
                 ScrollView {
                     VStack(spacing: 14) {
                         summary
-                        ForEach(providers) { provider in
+                        ForEach(Array(providers.enumerated()), id: \.offset) { _, provider in
                             providerCard(provider)
                         }
                         if providers.isEmpty && !loading {
-                            Text("Данных пока нет")
+                            Text(errorText ?? "Данных пока нет")
                                 .font(F.body(15))
-                                .foregroundStyle(C.muted)
+                                .foregroundStyle(errorText == nil ? C.muted : C.warning)
+                                .multilineTextAlignment(.center)
                                 .padding(.top, 30)
                         }
                     }
@@ -63,37 +63,49 @@ struct AIUsageView: View {
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
-    private func providerCard(_ provider: AIProvider) -> some View {
-        GlassCard {
+    private func providerCard(_ provider: [String: Any]) -> some View {
+        let ok = provider["ok"] as? Bool ?? true
+        let title = (provider["name"] as? String) ?? (provider["key"] as? String) ?? "Провайдер"
+        let balance = number(provider["balance"])
+        let spentToday = number(provider["spent_today"]) ?? number(provider["today"])
+        let requests = (provider["requests_today"] as? Int) ?? (provider["requests"] as? Int) ?? 0
+        let models = (provider["models"] as? [String: Any]) ?? [:]
+        let error = (provider["error"] as? String) ?? ""
+        let modelRows = models
+            .map { (key: $0.key, tokens: number(($0.value as? [String: Any])?["tokens"]) ?? 0) }
+            .sorted { $0.tokens > $1.tokens }
+            .prefix(4)
+
+        return GlassCard {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Circle()
-                        .fill(provider.ok == false ? C.danger : C.success)
+                        .fill(ok ? C.success : C.danger)
                         .frame(width: 8, height: 8)
-                    Text(provider.title)
+                    Text(title)
                         .font(F.body(15, .semibold))
                         .foregroundStyle(C.text)
                     Spacer()
-                    if let requests = provider.requestsToday, requests > 0 {
+                    if requests > 0 {
                         Text("\(requests) запр.")
                             .font(F.body(11))
                             .foregroundStyle(C.dim)
                     }
                 }
                 HStack(spacing: 16) {
-                    stat("Баланс", fmtTokens(provider.balance ?? 0))
-                    stat("Сегодня", fmtTokens(provider.spentToday ?? 0))
+                    stat("Баланс", fmtTokens(balance ?? 0))
+                    stat("Сегодня", fmtTokens(spentToday ?? 0))
                 }
-                if let models = provider.models, !models.isEmpty {
+                if !modelRows.isEmpty {
                     VStack(alignment: .leading, spacing: 3) {
-                        ForEach(topModels(models), id: \.0) { item in
+                        ForEach(Array(modelRows.enumerated()), id: \.offset) { _, item in
                             HStack {
-                                Text(item.0)
+                                Text(item.key)
                                     .font(F.mono(11))
                                     .foregroundStyle(C.muted)
                                     .lineLimit(1)
                                 Spacer()
-                                Text(fmtTokens(item.1.tokens ?? 0))
+                                Text(fmtTokens(item.tokens))
                                     .font(F.mono(11))
                                     .foregroundStyle(C.dim)
                             }
@@ -101,7 +113,7 @@ struct AIUsageView: View {
                     }
                     .padding(.top, 2)
                 }
-                if let error = provider.error, !error.isEmpty {
+                if !error.isEmpty {
                     Text(error)
                         .font(F.body(11))
                         .foregroundStyle(C.danger)
@@ -121,17 +133,30 @@ struct AIUsageView: View {
         }
     }
 
-    private func topModels(_ models: [String: AIModelStat]) -> [(String, AIModelStat)] {
-        models
-            .sorted { ($0.value.tokens ?? 0) > ($1.value.tokens ?? 0) }
-            .prefix(4)
-            .map { ($0.key, $0.value) }
+    private func number(_ value: Any?) -> Double? {
+        if let d = value as? Double { return d }
+        if let i = value as? Int { return Double(i) }
+        if let n = value as? NSNumber { return n.doubleValue }
+        if let s = value as? String { return Double(s.replacingOccurrences(of: ",", with: ".")) }
+        return nil
     }
 
     private func load() async {
         guard !loading else { return }
         loading = true
-        data = try? await app.api.aiUsage()
-        loading = false
+        errorText = nil
+        defer { loading = false }
+        do {
+            let raw = try await app.api.aiUsageRaw()
+            let balance = (raw["balance"] as? [String: Any]) ?? [:]
+            let usage = (raw["usage"] as? [String: Any]) ?? [:]
+            total = number(balance["total"]) ?? number(usage["total"]) ?? 0
+            today = number(balance["spent_today"]) ?? number(usage["today"]) ?? 0
+            providers = (balance["providers"] as? [[String: Any]])
+                ?? (usage["providers"] as? [[String: Any]])
+                ?? []
+        } catch {
+            errorText = "Не удалось загрузить: \(error.localizedDescription)"
+        }
     }
 }

@@ -300,12 +300,25 @@ struct CommunalMonthView: View {
     }
 
     private func fill() {
-        lightWas = fmt(monthData?.light?.was)
+        lightWas = fmt(monthData?.light?.was ?? previousMeter(.light)?.now)
         lightNow = fmt(monthData?.light?.now)
-        waterWas = fmt(monthData?.water?.was)
+        waterWas = fmt(monthData?.water?.was ?? previousMeter(.water)?.now)
         waterNow = fmt(monthData?.water?.now)
-        gasWas = fmt(monthData?.gas?.was)
+        gasWas = fmt(monthData?.gas?.was ?? previousMeter(.gas)?.now)
         gasNow = fmt(monthData?.gas?.now)
+    }
+
+    /// Показания «Стало» прошлого месяца — из них подставляем «Было» текущего.
+    private enum Meter { case light, water, gas }
+
+    private func previousMeter(_ meter: Meter) -> CommunalMeter? {
+        let prev = month == 1 ? 12 : month - 1
+        guard let prevMonth = data?.months?[String(prev)] else { return nil }
+        switch meter {
+        case .light: return prevMonth.light
+        case .water: return prevMonth.water
+        case .gas: return prevMonth.gas
+        }
     }
 
     private func fmt(_ value: Double?) -> String {

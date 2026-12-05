@@ -377,7 +377,7 @@ struct CreditsView: View {
                 AsyncImage(url: url) { phase in
                     switch phase {
                     case .success(let image):
-                        image.resizable().scaledToFit().padding(7)
+                        image.resizable().scaledToFill()
                     default:
                         initialView(c)
                     }
@@ -387,6 +387,7 @@ struct CreditsView: View {
             }
         }
         .frame(width: 46, height: 46)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private func initialView(_ c: CreditFull) -> some View {
