@@ -26,7 +26,7 @@ struct PlanView: View {
             .sorted { sortKey($0.key) < sortKey($1.key) }
             .map { ($0.key, $0.value) }
         // «План операций» — только на сегодня; другие месяцы можно листать целиком.
-        return isCurrentMonth ? all.filter { $0.key == todayKey } : all
+        return isCurrentMonth ? all.filter { $0.0 == todayKey } : all
     }
 
     var body: some View {
