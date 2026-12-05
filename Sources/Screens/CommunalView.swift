@@ -312,13 +312,21 @@ struct CommunalMonthView: View {
     private enum Meter { case light, water, gas }
 
     private func previousMeter(_ meter: Meter) -> CommunalMeter? {
-        let prev = month == 1 ? 12 : month - 1
-        guard let prevMonth = data?.months?[String(prev)] else { return nil }
-        switch meter {
-        case .light: return prevMonth.light
-        case .water: return prevMonth.water
-        case .gas: return prevMonth.gas
+        // Берём последний заполненный месяц до текущего: если прошлый пропущен — предыдущий с показаниями.
+        var index = month - 1
+        while index >= 1 {
+            if let prevMonth = data?.months?[String(index)] {
+                let value: CommunalMeter?
+                switch meter {
+                case .light: value = prevMonth.light
+                case .water: value = prevMonth.water
+                case .gas: value = prevMonth.gas
+                }
+                if let value, value.now != nil { return value }
+            }
+            index -= 1
         }
+        return nil
     }
 
     private func fmt(_ value: Double?) -> String {
