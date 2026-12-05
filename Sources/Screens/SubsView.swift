@@ -5,6 +5,13 @@ struct SubsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var budget: BudgetYear?
     @State private var loading = false
+    @State private var showAdd = false
+    @State private var saving = false
+    @State private var addName = ""
+    @State private var addType = ""
+    @State private var addDay = "1"
+    @State private var addAmount = ""
+    @State private var addNote = ""
 
     private var subs: [SubItem] {
         (budget?.subs ?? []).sorted { ($0.day ?? 99) < ($1.day ?? 99) }
@@ -41,12 +48,71 @@ struct SubsView: View {
             .navigationTitle("Подписки")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showAdd = true } label: { Image(systemName: "plus") }
+                        .accessibilityLabel("Добавить подписку")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Закрыть") { dismiss() }
                 }
             }
         }
+        .sheet(isPresented: $showAdd) { addSheet }
         .task { await load() }
+    }
+
+    private var addSheet: some View {
+        NavigationStack {
+            Form {
+                Section("Подписка") {
+                    TextField("Название (Яндекс.Плюс)", text: $addName)
+                    TextField("Тип (Музыка)", text: $addType)
+                    TextField("День списания", text: $addDay).keyboardType(.numberPad)
+                    TextField("Сумма, ₽", text: $addAmount).keyboardType(.decimalPad)
+                    TextField("Заметка", text: $addNote)
+                }
+                Section {
+                    Button(saving ? "Сохраняю…" : "Добавить") {
+                        Task { await saveNew() }
+                    }
+                    .disabled(saving || addName.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .navigationTitle("Новая подписка")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { Button("Отмена") { showAdd = false } }
+            }
+        }
+    }
+
+    private func saveNew() async {
+        let name = addName.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return }
+        saving = true
+        defer { saving = false }
+        let year = Calendar.current.component(.year, from: Date())
+        do {
+            var raw = try await app.api.budgetRaw(year: year)
+            var items = (raw["subs"] as? [[String: Any]]) ?? []
+            items.append([
+                "id": Int(Date().timeIntervalSince1970 * 1000),
+                "service": name,
+                "type": addType.trimmingCharacters(in: .whitespaces),
+                "day": Int(addDay) ?? 1,
+                "amount": Double(addAmount.replacingOccurrences(of: ",", with: ".")) ?? 0,
+                "active": true,
+                "note": addNote.trimmingCharacters(in: .whitespaces),
+            ])
+            raw["subs"] = items
+            try await app.api.saveBudget(year: year, payload: raw)
+            addName = ""; addType = ""; addDay = "1"; addAmount = ""; addNote = ""
+            showAdd = false
+            await load()
+            app.showToast("Подписка добавлена")
+        } catch {
+            app.showToast("Не удалось добавить: \(error.localizedDescription)")
+        }
     }
 
     private var summary: some View {
@@ -131,6 +197,13 @@ struct CreditsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var budget: BudgetYear?
     @State private var loading = false
+    @State private var showAdd = false
+    @State private var saving = false
+    @State private var addName = ""
+    @State private var addType = ""
+    @State private var addDay = "1"
+    @State private var addAmount = ""
+    @State private var addNote = ""
 
     private var credits: [CreditItem] {
         (budget?.credits ?? []).sorted { ($0.day ?? 99) < ($1.day ?? 99) }
@@ -167,12 +240,71 @@ struct CreditsView: View {
             .navigationTitle("Кредиты")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showAdd = true } label: { Image(systemName: "plus") }
+                        .accessibilityLabel("Добавить кредит")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Закрыть") { dismiss() }
                 }
             }
         }
+        .sheet(isPresented: $showAdd) { addSheet }
         .task { await load() }
+    }
+
+    private var addSheet: some View {
+        NavigationStack {
+            Form {
+                Section("Кредит") {
+                    TextField("Банк (ВТБ)", text: $addName)
+                    TextField("Тип (Потребительский)", text: $addType)
+                    TextField("День платежа", text: $addDay).keyboardType(.numberPad)
+                    TextField("Сумма, ₽", text: $addAmount).keyboardType(.decimalPad)
+                    TextField("Заметка", text: $addNote)
+                }
+                Section {
+                    Button(saving ? "Сохраняю…" : "Добавить") {
+                        Task { await saveNew() }
+                    }
+                    .disabled(saving || addName.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .navigationTitle("Новый кредит")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { Button("Отмена") { showAdd = false } }
+            }
+        }
+    }
+
+    private func saveNew() async {
+        let name = addName.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return }
+        saving = true
+        defer { saving = false }
+        let year = Calendar.current.component(.year, from: Date())
+        do {
+            var raw = try await app.api.budgetRaw(year: year)
+            var items = (raw["credits"] as? [[String: Any]]) ?? []
+            items.append([
+                "id": Int(Date().timeIntervalSince1970 * 1000),
+                "bank": name,
+                "type": addType.trimmingCharacters(in: .whitespaces),
+                "day": Int(addDay) ?? 1,
+                "amount": Double(addAmount.replacingOccurrences(of: ",", with: ".")) ?? 0,
+                "active": true,
+                "note": addNote.trimmingCharacters(in: .whitespaces),
+            ])
+            raw["credits"] = items
+            try await app.api.saveBudget(year: year, payload: raw)
+            addName = ""; addType = ""; addDay = "1"; addAmount = ""; addNote = ""
+            showAdd = false
+            await load()
+            app.showToast("Кредит добавлен")
+        } catch {
+            app.showToast("Не удалось добавить: \(error.localizedDescription)")
+        }
     }
 
     private var summary: some View {
