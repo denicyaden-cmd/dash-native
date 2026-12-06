@@ -318,6 +318,11 @@ struct DayDetailView: View {
         _urgent = State(initialValue: dayData?.urgent == true || plan == .urgent)
     }
 
+    private var monthDays: Int {
+        let date = Calendar.current.date(from: DateComponents(year: year, month: monthIndex + 1, day: 1)) ?? Date()
+        return Calendar.current.range(of: .day, in: .month, for: date)?.count ?? 31
+    }
+
     private var expenses: Double {
         (month.days?[String(day)]?.expenses ?? []).reduce(0) { $0 + ($1.amount ?? 0) }
     }
@@ -470,8 +475,10 @@ struct DayDetailView: View {
                 var data = raw["data"] as? [String: Any] ?? [:]
                 let months = budgetMonths(data[String(year)])
                 var monthObj = months[String(monthIndex)] as? [String: Any] ?? [:]
-                var plan = monthObj["plan"] as? [String: Any] ?? [:]
-                var days = monthObj["days"] as? [String: Any] ?? [:]
+                let planRaw = monthObj["plan"]
+                let daysRaw = monthObj["days"]
+                var plan = dayMap(planRaw)
+                var days = dayMap(daysRaw)
                 let key = String(day)
 
                 if urgent {
@@ -495,8 +502,8 @@ struct DayDetailView: View {
                 if dayObj["extra"] == nil { dayObj["extra"] = [] }
                 days[key] = dayObj
 
-                monthObj["plan"] = plan
-                monthObj["days"] = days
+                monthObj["plan"] = storeDayMap(plan, original: planRaw, daysInMonth: monthDays)
+                monthObj["days"] = storeDayMap(days, original: daysRaw, daysInMonth: monthDays)
                 storeBudgetMonth(monthObj, into: &data, year: year, index: monthIndex)
                 raw["data"] = data
 
@@ -645,7 +652,8 @@ struct MonthFillView: View {
                 var data = raw["data"] as? [String: Any] ?? [:]
                 let months = budgetMonths(data[String(year)])
                 var monthObj = months[String(monthIndex)] as? [String: Any] ?? [:]
-                var planDict = monthObj["plan"] as? [String: Any] ?? [:]
+                let planRaw = monthObj["plan"]
+                var planDict = dayMap(planRaw)
 
                 for day in 1...max(1, daysInMonth) {
                     let key = String(day)
@@ -657,7 +665,7 @@ struct MonthFillView: View {
                     }
                 }
 
-                monthObj["plan"] = planDict
+                monthObj["plan"] = storeDayMap(planDict, original: planRaw, daysInMonth: daysInMonth)
                 storeBudgetMonth(monthObj, into: &data, year: year, index: monthIndex)
                 raw["data"] = data
 
@@ -702,4 +710,30 @@ private func storeBudgetMonth(_ monthObj: [String: Any], into data: inout [Strin
         months[String(index)] = monthObj
         data[key] = months
     }
+}
+
+/// План/дни месяца бывают словарём {"5": …} или массивом [null, …] с 1-го дня.
+private func dayMap(_ value: Any?) -> [String: Any] {
+    if let dict = value as? [String: Any] { return dict }
+    if let list = value as? [Any] {
+        var out: [String: Any] = [:]
+        for (index, item) in list.enumerated() where index > 0 {
+            if item is NSNull { continue }
+            out[String(index)] = item
+        }
+        return out
+    }
+    return [:]
+}
+
+/// Записать план/дни обратно в исходной форме (массив остаётся массивом).
+private func storeDayMap(_ map: [String: Any], original: Any?, daysInMonth: Int) -> Any {
+    guard let list = original as? [Any] else { return map }
+    if map.isEmpty, list.isEmpty { return list }
+    let lastDay = max(daysInMonth, list.count - 1, 1)
+    var out: [Any] = [NSNull()]
+    for day in 1...lastDay {
+        out.append(map[String(day)] ?? NSNull())
+    }
+    return out
 }
