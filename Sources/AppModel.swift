@@ -11,6 +11,7 @@ final class AppModel: ObservableObject {
     @Published var phase: Phase = .launching
     @Published var user: DashUser?
     @Published var isLocked = false
+    @Published var needsPasscode = false
     @Published var faceIDEnabled = Keychain.faceIDEnabled
     @Published var toast: String?
     @Published var loginError: String?
@@ -49,7 +50,7 @@ final class AppModel: ObservableObject {
 
     private func finishLaunch() {
         phase = .ready
-        if Keychain.faceIDEnabled, Biometrics.available {
+        if Keychain.faceIDEnabled {
             isLocked = true
         }
     }
@@ -98,17 +99,41 @@ final class AppModel: ObservableObject {
     }
 
     func lockIfNeeded() {
-        guard phase == .ready, Keychain.faceIDEnabled, Biometrics.available else { return }
+        guard phase == .ready, Keychain.faceIDEnabled else { return }
         isLocked = true
+        needsPasscode = false
     }
 
     func unlock() async {
-        guard !unlocking else { return }
+        guard !unlocking, isLocked, !needsPasscode else { return }
         unlocking = true
         defer { unlocking = false }
+        guard Biometrics.available else {
+            needsPasscode = true
+            return
+        }
         if await Biometrics.authenticate() {
             isLocked = false
+            needsPasscode = false
+        } else {
+            needsPasscode = true
         }
+    }
+
+    /// Проверка кода доступа. Возвращает `true`, если код верный и приложение разблокировано.
+    func submitPasscode(_ code: String) async -> Bool {
+        guard code == Keychain.passcode else {
+            showToast("Неверный код")
+            return false
+        }
+        isLocked = false
+        needsPasscode = false
+        return true
+    }
+
+    func retryFaceID() async {
+        needsPasscode = false
+        await unlock()
     }
 
     func setFaceID(_ on: Bool) {

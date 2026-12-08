@@ -61,4 +61,12 @@ enum Keychain {
         get { get("faceid") == "1" }
         set { set(newValue ? "1" : "0", account: "faceid") }
     }
+
+    /// Код доступа приложения — запасной вход, если Face ID не прошёл.
+    static let defaultPasscode = "1703"
+
+    static var passcode: String {
+        get { get("passcode") ?? defaultPasscode }
+        set { set(newValue, account: "passcode") }
+    }
 }

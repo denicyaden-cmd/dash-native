@@ -63,6 +63,14 @@ struct LockView: View {
     @EnvironmentObject private var app: AppModel
 
     var body: some View {
+        if app.needsPasscode {
+            PasscodeView()
+        } else {
+            lockScreen
+        }
+    }
+
+    private var lockScreen: some View {
         ZStack {
             C.bg.ignoresSafeArea()
             VStack(spacing: 22) {
@@ -82,6 +90,14 @@ struct LockView: View {
                         .padding(.vertical, 13)
                         .background(C.primary)
                         .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                Button {
+                    app.needsPasscode = true
+                } label: {
+                    Text("Ввести код")
+                        .font(F.body(15, .medium))
+                        .foregroundStyle(C.primary)
                 }
                 .buttonStyle(.plain)
             }
